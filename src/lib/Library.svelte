@@ -9,8 +9,9 @@
     error: string;
     onrefresh: () => void;
     onsettings: () => void;
+    onselect: (game: Game) => void;
   }
-  let { games, loading, error, onrefresh, onsettings }: Props = $props();
+  let { games, loading, error, onrefresh, onsettings, onselect }: Props = $props();
 
   let query = $state("");
   const indexed = $derived(games.map((game) => ({ game, key: normalize(game.name) })));
@@ -40,11 +41,11 @@
 
 <main class="grid">
   {#each visible as { game } (game.app_id)}
-    <article>
+    <button class="game" title={game.name} onclick={() => onselect(game)}>
       <Cover appId={game.app_id} name={game.name} />
-      <h2 title={game.name}>{game.name}</h2>
-      <p>{playtime(game.playtime_minutes)}</p>
-    </article>
+      <strong>{game.name}</strong>
+      <span>{playtime(game.playtime_minutes)}</span>
+    </button>
   {:else}
     <p class="empty">
       {games.length ? `Aucun jeu ne correspond à « ${query} ».` : "Ce compte ne possède aucun jeu."}

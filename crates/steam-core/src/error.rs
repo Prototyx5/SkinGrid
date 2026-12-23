@@ -8,17 +8,21 @@ pub enum Error {
     MissingKey,
     #[error("Steam a refusé la clé")]
     InvalidKey,
+    #[error("la clé SteamGridDB est absente")]
+    MissingGridKey,
+    #[error("SteamGridDB a refusé la clé")]
+    InvalidGridKey,
     #[error("identifiant Steam non reconnu")]
     InvalidSteamId,
     #[error("profil Steam introuvable")]
     ProfileNotFound,
     #[error("la liste des jeux de ce compte est privée")]
     PrivateLibrary,
-    #[error("trop de requêtes envoyées à Steam")]
+    #[error("trop de requêtes envoyées")]
     RateLimited,
-    #[error("Steam a répondu avec le code {0}")]
+    #[error("le serveur a répondu avec le code {0}")]
     Status(u16),
-    #[error("connexion à Steam impossible : {0}")]
+    #[error("connexion impossible : {0}")]
     Network(String),
     #[error("stockage des clés : {0}")]
     Storage(String),
@@ -29,6 +33,8 @@ impl Error {
         match self {
             Error::MissingKey => "missing_key",
             Error::InvalidKey => "invalid_key",
+            Error::MissingGridKey => "missing_grid_key",
+            Error::InvalidGridKey => "invalid_grid_key",
             Error::InvalidSteamId => "invalid_steam_id",
             Error::ProfileNotFound => "profile_not_found",
             Error::PrivateLibrary => "private_library",

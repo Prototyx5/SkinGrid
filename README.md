@@ -13,7 +13,7 @@ App Windows (Tauri 2, Rust, Svelte) pour choisir les images de sa bibliothèque 
     npm run check
     cargo test -p steam-core
 
-En version de développement, `STEAM_GRID_API_URL` remplace l'adresse de l'API Steam par un faux serveur.
+En version de développement, `STEAM_GRID_API_URL` et `STEAM_GRID_IMAGES_URL` remplacent les adresses de Steam et de SteamGridDB par un faux serveur.
 
 ## Compiler pour Windows depuis Linux
 

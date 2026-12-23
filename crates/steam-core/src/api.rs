@@ -145,36 +145,14 @@ fn parse_profile(input: &str) -> Result<Profile> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        io::{Read, Write},
-        net::TcpListener,
-        thread::{self, JoinHandle},
-    };
+    use crate::test_server;
+    use std::thread::JoinHandle;
 
     const ID: &str = "76561198000000001";
 
-    /// Répond à une seule requête et renvoie sa première ligne.
     fn serve(status: &'static str, body: &'static str) -> (SteamApi, JoinHandle<String>) {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
-        let handle = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut request = Vec::new();
-            let mut buffer = [0; 1024];
-            while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-                let read = stream.read(&mut buffer).unwrap();
-                assert!(read > 0);
-                request.extend_from_slice(&buffer[..read]);
-            }
-            write!(
-                stream,
-                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            )
-            .unwrap();
-            String::from_utf8(request).unwrap().lines().next().unwrap().to_owned()
-        });
-        (SteamApi::with_base_url(" CLE ", &url).unwrap(), handle)
+        let (url, request) = test_server::serve(status, body);
+        (SteamApi::with_base_url(" CLE ", &url).unwrap(), request)
     }
 
     #[tokio::test]

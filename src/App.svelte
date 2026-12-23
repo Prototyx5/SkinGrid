@@ -2,10 +2,12 @@
   import { onMount } from "svelte";
   import { errorMessage, getSetup, listGames, type Game, type Setup } from "./lib/api";
   import Library from "./lib/Library.svelte";
+  import Picker from "./lib/Picker.svelte";
   import SetupForm from "./lib/SetupForm.svelte";
 
   let setup = $state<Setup>();
   let games = $state.raw<Game[]>();
+  let selected = $state.raw<Game>();
   let editing = $state(false);
   let loading = $state(true);
   let error = $state("");
@@ -25,6 +27,7 @@
   }
 
   async function openSettings() {
+    selected = undefined;
     try {
       setup = await getSetup();
       editing = true;
@@ -45,7 +48,10 @@
 {#if editing && setup}
   <SetupForm {setup} onsaved={saved} oncancel={games ? () => (editing = false) : undefined} />
 {:else if games}
-  <Library {games} {loading} {error} onrefresh={load} onsettings={openSettings} />
+  <Library {games} {loading} {error} onrefresh={load} onsettings={openSettings} onselect={(game) => (selected = game)} />
+  {#if selected}
+    <Picker game={selected} onclose={() => (selected = undefined)} onsettings={openSettings} />
+  {/if}
 {:else}
   <main class="center">
     {#if loading}

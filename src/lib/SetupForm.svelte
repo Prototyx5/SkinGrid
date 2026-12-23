@@ -66,14 +66,14 @@
     </label>
 
     <label>
-      Clé SteamGridDB (facultative pour l'instant)
+      Clé SteamGridDB
       <input
         type="password"
         bind:value={steamgriddbKey}
         autocomplete="off"
         placeholder={setup.has_steamgriddb_key ? "Déjà enregistrée" : ""}
       />
-      <small>À créer sur steamgriddb.com, dans Préférences puis API. Elle servira à choisir les images.</small>
+      <small>À créer sur steamgriddb.com, dans Préférences puis API. Elle est nécessaire pour choisir des images.</small>
     </label>
 
     {#if error}<p role="alert">{error}</p>{/if}
