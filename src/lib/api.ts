@@ -6,6 +6,17 @@ export interface Game {
   playtime_minutes: number;
 }
 
+export interface AppError {
+  kind: string;
+  message: string;
+}
+
+export interface StoreImages {
+  app_id: number;
+  covers: string[];
+  hero: string | null;
+}
+
 export interface Setup {
   steam_id: string | null;
   has_steam_key: boolean;
@@ -35,6 +46,7 @@ export const listImages = (appId: number, slot: Slot, filters: Filters, page: nu
 
 export const getSetup = () => invoke<Setup>("get_setup");
 export const listGames = () => invoke<Game[]>("list_games");
+export const storeImages = (appIds: number[]) => invoke<StoreImages[]>("store_images", { appIds });
 export const saveSetup = (profile: string, steamKey: string, steamgriddbKey: string) =>
   invoke<Game[]>("save_setup", { profile, steamKey, steamgriddbKey });
 
@@ -53,7 +65,7 @@ const messages: Record<string, string> = {
 
 export function errorMessage(error: unknown): string {
   if (error && typeof error === "object" && "kind" in error) {
-    const { kind, message } = error as { kind: string; message: string };
+    const { kind, message } = error as AppError;
     return messages[kind] ?? `Erreur : ${message}`;
   }
   return `Erreur : ${String(error)}`;

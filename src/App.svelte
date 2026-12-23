@@ -1,13 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { errorMessage, getSetup, listGames, type Game, type Setup } from "./lib/api";
-  import Library from "./lib/Library.svelte";
-  import Picker from "./lib/Picker.svelte";
   import SetupForm from "./lib/SetupForm.svelte";
+  import Showcase from "./lib/Showcase.svelte";
 
   let setup = $state<Setup>();
   let games = $state.raw<Game[]>();
-  let selected = $state.raw<Game>();
   let editing = $state(false);
   let loading = $state(true);
   let error = $state("");
@@ -27,7 +25,6 @@
   }
 
   async function openSettings() {
-    selected = undefined;
     try {
       setup = await getSetup();
       editing = true;
@@ -48,10 +45,7 @@
 {#if editing && setup}
   <SetupForm {setup} onsaved={saved} oncancel={games ? () => (editing = false) : undefined} />
 {:else if games}
-  <Library {games} {loading} {error} onrefresh={load} onsettings={openSettings} onselect={(game) => (selected = game)} />
-  {#if selected}
-    <Picker game={selected} onclose={() => (selected = undefined)} onsettings={openSettings} />
-  {/if}
+  <Showcase {games} {loading} {error} onrefresh={load} onsettings={openSettings} />
 {:else}
   <main class="center">
     {#if loading}
@@ -59,8 +53,8 @@
     {:else}
       <p role="alert">{error}</p>
       <div class="row">
-        <button class="primary" onclick={load}>Réessayer</button>
-        <button onclick={openSettings}>Réglages</button>
+        <button class="pill primary" onclick={load}>Réessayer</button>
+        <button class="pill" onclick={openSettings}>Réglages</button>
       </div>
     {/if}
   </main>

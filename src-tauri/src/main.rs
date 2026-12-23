@@ -6,7 +6,7 @@ use serde::Serialize;
 use settings::Settings;
 use steam_core::{
     accounts::{self, Account},
-    api::{Game, SteamApi},
+    api::{Game, SteamApi, StoreImages},
     secrets::{self, Secret},
     steamgriddb::{Filters, ImagePage, Slot, SteamGridDb},
     Error, Result,
@@ -29,6 +29,10 @@ fn steam_api(key: &str) -> Result<SteamApi> {
         return SteamApi::with_base_url(key, &url);
     }
     SteamApi::new(key)
+}
+
+fn saved_steam_api() -> Result<SteamApi> {
+    steam_api(&secrets::load(Secret::Steam)?.ok_or(Error::MissingKey)?)
 }
 
 fn steamgriddb(key: &str) -> Result<SteamGridDb> {
@@ -74,15 +78,21 @@ async fn save_setup(
     if !steamgriddb_key.is_empty() {
         secrets::save(Secret::SteamGridDb, steamgriddb_key)?;
     }
-    Settings { steam_id: Some(steam_id) }.save(&app)?;
+    let mut settings = Settings::load(&app);
+    settings.steam_id = Some(steam_id);
+    settings.save(&app)?;
     Ok(games)
 }
 
 #[tauri::command]
 async fn list_games(app: AppHandle) -> Result<Vec<Game>> {
-    let key = secrets::load(Secret::Steam)?.ok_or(Error::MissingKey)?;
     let steam_id = Settings::load(&app).steam_id.ok_or(Error::InvalidSteamId)?;
-    steam_api(&key)?.owned_games(&steam_id).await
+    saved_steam_api()?.owned_games(&steam_id).await
+}
+
+#[tauri::command]
+async fn store_images(app_ids: Vec<u32>) -> Result<Vec<StoreImages>> {
+    saved_steam_api()?.store_images(&app_ids).await
 }
 
 #[tauri::command]
@@ -93,7 +103,13 @@ async fn list_images(app_id: u32, slot: Slot, filters: Filters, page: u32) -> Re
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_setup, save_setup, list_games, list_images])
+        .invoke_handler(tauri::generate_handler![
+            get_setup,
+            save_setup,
+            list_games,
+            store_images,
+            list_images
+        ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer l'application");
 }

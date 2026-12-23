@@ -1,19 +1,38 @@
 <script lang="ts">
-  let { appId, name }: { appId: number; name: string } = $props();
+  import { coverSources } from "./steam-images";
+  import SteamImage from "./SteamImage.svelte";
 
-  // Tous les jeux n'ont pas de jaquette verticale : on essaie ensuite la bannière, puis le nom.
-  const sources = $derived(
-    ["library_600x900.jpg", "header.jpg"].map(
-      (file) => `https://shared.steamstatic.com/store_item_assets/steam/apps/${appId}/${file}`,
-    ),
-  );
-  let attempt = $state(0);
+  let { appId, name }: { appId: number; name: string } = $props();
 </script>
 
-<div class="cover">
-  {#if attempt < sources.length}
-    <img src={sources[attempt]} alt="" loading="lazy" decoding="async" onerror={() => attempt++} />
-  {:else}
-    <span aria-hidden="true">{name}</span>
-  {/if}
-</div>
+<span class="cover">
+  {#key appId}
+    <SteamImage sources={coverSources(appId)}>
+      {#snippet missing()}<span class="name" aria-hidden="true">{name}</span>{/snippet}
+    </SteamImage>
+  {/key}
+</span>
+
+<style>
+  .cover {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    border-radius: inherit;
+    overflow: hidden;
+    background: #21252d;
+  }
+  .cover :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .name {
+    padding: 0.4em;
+    text-align: center;
+    font-size: 0.8em;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+</style>

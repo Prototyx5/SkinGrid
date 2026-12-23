@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import Brand from "./Brand.svelte";
   import { errorMessage, saveSetup, type Game, type Setup } from "./api";
 
   interface Props {
@@ -31,6 +32,7 @@
 
 <main class="center">
   <form onsubmit={submit}>
+    <Brand />
     <h1>Connecter votre bibliothèque</h1>
 
     {#if setup.accounts.length}
@@ -39,6 +41,7 @@
         <div class="row">
           {#each setup.accounts as account (account.steam_id)}
             <button
+              class="pill"
               type="button"
               aria-pressed={profile === account.steam_id}
               onclick={() => (profile = account.steam_id)}>{account.name}</button
@@ -79,8 +82,8 @@
     {#if error}<p role="alert">{error}</p>{/if}
 
     <div class="row">
-      <button class="primary" disabled={saving}>{saving ? "Vérification…" : "Afficher mes jeux"}</button>
-      {#if oncancel}<button type="button" onclick={oncancel}>Annuler</button>{/if}
+      <button class="pill primary" disabled={saving}>{saving ? "Vérification…" : "Afficher mes jeux"}</button>
+      {#if oncancel}<button class="pill" type="button" onclick={oncancel}>Annuler</button>{/if}
     </div>
     <small>Vos clés restent sur cet ordinateur, dans le Gestionnaire d'identification de Windows.</small>
   </form>

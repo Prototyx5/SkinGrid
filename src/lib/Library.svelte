@@ -1,54 +1,195 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+  import { fly } from "svelte/transition";
   import type { Game } from "./api";
   import Cover from "./Cover.svelte";
-  import { normalize } from "./search";
+  import Icon from "./Icon.svelte";
 
   interface Props {
+    title: string;
     games: Game[];
-    loading: boolean;
-    error: string;
-    onrefresh: () => void;
-    onsettings: () => void;
+    /** Affiché quand la liste est vide. */
+    empty: Snippet;
+    selected?: Game;
+    wide: boolean;
     onselect: (game: Game) => void;
+    onresize: (wide: boolean) => void;
   }
-  let { games, loading, error, onrefresh, onsettings, onselect }: Props = $props();
-
-  let query = $state("");
-  const indexed = $derived(games.map((game) => ({ game, key: normalize(game.name) })));
-  const visible = $derived.by(() => {
-    const words = normalize(query).split(" ");
-    return indexed.filter(({ key }) => words.every((word) => key.includes(word)));
-  });
+  let { title, games, empty, selected, wide, onselect, onresize }: Props = $props();
 
   const count = new Intl.NumberFormat("fr-FR");
-  const playtime = (minutes: number) =>
-    minutes === 0
-      ? "Jamais lancé"
-      : minutes < 60
-        ? `${minutes} min`
-        : `${count.format(Math.round(minutes / 60))} h`;
+  const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240;
+
+  /** Garde le jeu choisi visible quand la bibliothèque change de forme. */
+  function showSelected(list: HTMLElement) {
+    list.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "center", inline: "center" });
+  }
+
+  /** La molette fait défiler la petite liste, qui est horizontale. */
+  function wheel(event: WheelEvent & { currentTarget: HTMLElement }) {
+    if (event.deltaX === 0 && !event.shiftKey) event.currentTarget.scrollLeft += event.deltaY;
+  }
 </script>
 
-<header>
-  <h1>Bibliothèque</h1>
-  <input type="search" bind:value={query} placeholder="Rechercher un jeu" aria-label="Rechercher un jeu" />
-  <span role="status">{count.format(visible.length)} {visible.length > 1 ? "jeux" : "jeu"}</span>
-  <button onclick={onrefresh} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>
-  <button onclick={onsettings}>Réglages</button>
-</header>
-
-{#if error}<p class="banner" role="alert">{error}</p>{/if}
-
-<main class="grid">
-  {#each visible as { game } (game.app_id)}
-    <button class="game" title={game.name} onclick={() => onselect(game)}>
-      <Cover appId={game.app_id} name={game.name} />
-      <strong>{game.name}</strong>
-      <span>{playtime(game.playtime_minutes)}</span>
+{#if wide}
+  <section class="wide" aria-label={title} in:fly={{ x: -40, duration: motion }}>
+    <div class="heading">
+      <h2>{title}</h2>
+      <span role="status">{count.format(games.length)}</span>
+      <div class="actions">
+        <button class="pill" aria-expanded="true" onclick={() => onresize(false)}>
+          <Icon name="shrink" />Réduire
+        </button>
+      </div>
+    </div>
+    <div class="covers" {@attach showSelected}>
+      {#each games as game (game.app_id)}
+        <button
+          class="game"
+          title={game.name}
+          aria-pressed={game.app_id === selected?.app_id}
+          onclick={() => onselect(game)}
+        >
+          <span class="art"><Cover appId={game.app_id} name={game.name} /></span>
+          <span class="name">{game.name}</span>
+        </button>
+      {:else}
+        <div class="empty">{@render empty()}</div>
+      {/each}
+    </div>
+  </section>
+{:else}
+  <section
+    class="strip"
+    aria-label={title}
+    {@attach showSelected}
+    onwheel={wheel}
+    in:fly={{ y: -16, duration: motion }}
+  >
+    <button class="grow" aria-expanded="false" onclick={() => onresize(true)}>
+      <Icon name="expand" />Agrandir
     </button>
-  {:else}
-    <p class="empty">
-      {games.length ? `Aucun jeu ne correspond à « ${query} ».` : "Ce compte ne possède aucun jeu."}
-    </p>
-  {/each}
-</main>
+    {#each games as game (game.app_id)}
+      <button
+        class="thumb"
+        title={game.name}
+        aria-label={game.name}
+        aria-pressed={game.app_id === selected?.app_id}
+        onclick={() => onselect(game)}
+      >
+        <Cover appId={game.app_id} name={game.name} />
+      </button>
+    {:else}
+      <div class="empty">{@render empty()}</div>
+    {/each}
+  </section>
+{/if}
+
+<style>
+  .wide {
+    grid-area: library;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding-left: 32px;
+  }
+  .heading {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 18px 32px 8px 0;
+  }
+  h2 {
+    font-size: 32px;
+    letter-spacing: -0.02em;
+  }
+  .heading span {
+    color: var(--muted);
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+    margin-left: auto;
+    align-self: center;
+  }
+  .covers {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    align-content: start;
+    gap: 22px 18px;
+    margin-left: -8px;
+    padding: 8px 22px 32px 8px;
+  }
+  /* Les jeux hors de l'écran ne sont pas dessinés : les grandes bibliothèques restent fluides. */
+  .game {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 260px;
+    min-width: 0;
+    text-align: left;
+    /* Laisse la place au contour, que content-visibility couperait. */
+    margin: -8px;
+    padding: 8px;
+  }
+  .art {
+    display: block;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+  }
+  .game[aria-pressed="true"] .art {
+    box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px #fff;
+  }
+  .name {
+    margin-top: 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .strip {
+    grid-area: strip;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    overflow-x: auto;
+    padding: 8px 32px;
+  }
+  .thumb,
+  .grow {
+    flex: none;
+    width: 74px;
+    height: 111px;
+    border-radius: 8px;
+  }
+  .thumb {
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+  }
+  .thumb[aria-pressed="true"] {
+    box-shadow: 0 0 0 3px #fff, 0 10px 24px rgb(0 0 0 / 0.5);
+  }
+  .grow {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 8px;
+    border: 1px solid rgb(255 255 255 / 0.45);
+    background: rgb(10 12 16 / 0.85);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .empty {
+    padding: 12px;
+    grid-column: 1 / -1;
+  }
+</style>

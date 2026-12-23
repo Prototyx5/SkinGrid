@@ -3,9 +3,11 @@
 use crate::{Error, Result};
 use reqwest::{Client, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde_json::json;
 use std::time::Duration;
 
 const BASE_URL: &str = "https://api.steampowered.com";
+const STORE_ASSETS_URL: &str = "https://shared.steamstatic.com/store_item_assets/";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Game {
@@ -27,6 +29,54 @@ struct OwnedGames {
     game_count: Option<u32>,
     #[serde(default)]
     games: Vec<Game>,
+}
+
+/// Images officielles d'un jeu, telles que la boutique les annonce.
+/// Les jeux récents ont une adresse impossible à deviner depuis leur numéro.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StoreImages {
+    pub app_id: u32,
+    /// Jaquette verticale, puis bannière.
+    pub covers: Vec<String>,
+    pub hero: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct StoreItems {
+    #[serde(default)]
+    store_items: Vec<StoreItem>,
+}
+
+#[derive(Deserialize)]
+struct StoreItem {
+    #[serde(default)]
+    appid: u32,
+    assets: Option<StoreAssets>,
+}
+
+#[derive(Deserialize)]
+struct StoreAssets {
+    #[serde(default)]
+    asset_url_format: String,
+    library_capsule: Option<String>,
+    header: Option<String>,
+    library_hero: Option<String>,
+}
+
+impl StoreItem {
+    fn images(self) -> Option<StoreImages> {
+        let assets = self.assets?;
+        let format = assets.asset_url_format;
+        if !format.starts_with("steam/apps/") || !format.contains("${FILENAME}") {
+            return None;
+        }
+        let url = |file: String| format!("{STORE_ASSETS_URL}{}", format.replace("${FILENAME}", &file));
+        Some(StoreImages {
+            app_id: self.appid,
+            covers: [assets.library_capsule, assets.header].into_iter().flatten().map(url).collect(),
+            hero: assets.library_hero.map(url),
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -109,6 +159,20 @@ impl SteamApi {
         }
         games.sort_by_cached_key(|game| game.name.to_lowercase());
         Ok(games)
+    }
+
+    /// Images officielles de plusieurs jeux. Ceux que la boutique ne connaît plus sont absents.
+    pub async fn store_images(&self, app_ids: &[u32]) -> Result<Vec<StoreImages>> {
+        let ids: Vec<_> = app_ids.iter().map(|id| json!({ "appid": id })).collect();
+        let input = json!({
+            "ids": ids,
+            "context": { "language": "french", "country_code": "FR" },
+            "data_request": { "include_assets": true },
+        });
+        let items: StoreItems = self
+            .get("IStoreBrowseService/GetItems/v1/", &[("input_json", &input.to_string())])
+            .await?;
+        Ok(items.store_items.into_iter().filter_map(StoreItem::images).collect())
     }
 }
 
@@ -214,6 +278,34 @@ mod tests {
         assert_eq!(id, ID);
         let (api, _) = serve("200 OK", r#"{"response":{"success":42,"message":"No match"}}"#);
         assert!(matches!(api.resolve_steam_id("inconnu").await, Err(Error::ProfileNotFound)));
+    }
+
+    #[tokio::test]
+    async fn store_images_use_the_announced_address() {
+        let (api, request) = serve(
+            "200 OK",
+            r#"{"response":{"store_items":[
+                {"id":5,"success":1,"appid":5,"assets":{
+                    "asset_url_format":"steam/apps/5/${FILENAME}?t=9",
+                    "library_capsule":"abc/library_capsule.jpg","header":"def/header.jpg"}},
+                {"id":6,"success":15},
+                {"id":7,"success":1,"appid":7,"assets":{
+                    "asset_url_format":"https://example.com/${FILENAME}","header":"x.jpg"}}]}}"#,
+        );
+        let images = api.store_images(&[5, 6, 7]).await.unwrap();
+        let base = "https://shared.steamstatic.com/store_item_assets/steam/apps/5";
+        assert_eq!(
+            images,
+            [StoreImages {
+                app_id: 5,
+                covers: vec![
+                    format!("{base}/abc/library_capsule.jpg?t=9"),
+                    format!("{base}/def/header.jpg?t=9"),
+                ],
+                hero: None,
+            }]
+        );
+        assert!(request.join().unwrap().contains("input_json=%7B"));
     }
 
     #[test]
