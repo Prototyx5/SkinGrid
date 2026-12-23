@@ -1,0 +1,18 @@
+[package]
+name = "steam-core"
+version = "0.1.0"
+edition = "2021"
+description = "Accès à Steam : comptes locaux, bibliothèque et clés"
+
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "native-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
+winreg = "0.55"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
