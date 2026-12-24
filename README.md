@@ -1,28 +1,55 @@
 # Steam Grid
 
-App Windows (Tauri 2, Rust, Svelte) pour choisir les images de sa bibliothèque Steam.
+A Windows app to choose the images of your Steam library, with artwork from [SteamGridDB](https://www.steamgriddb.com). [En français](#en-français).
 
-- `crates/steam-core` : comptes locaux, API Steam et SteamGridDB, famille, images posées dans Steam, stockage des clés. Aucune dépendance à l'interface.
-- `src-tauri` : fenêtre et commandes appelées par l'interface.
-- `src` : interface Svelte.
+- Lists the games you own and the ones your Steam family shares with you.
+- Shows vertical grids, horizontal grids and heroes, with filters for NSFW and animated images.
+- Applies images directly in Steam, or downloads them. The previous image can be restored.
+- Recognizes custom images set by other tools, and can put your images back if Steam loses them.
+- Finds the games you haven't customized yet.
+- Available in English and French.
 
-## Développer
+## Getting started
 
-    npm install
-    npm run tauri dev
-    npm run check
-    cargo test -p steam-core
+You need two free keys, which you enter in the app:
 
-En version de développement, ces variables remplacent les vrais services par des faux :
+- a Steam key, from [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey);
+- a SteamGridDB key, from your SteamGridDB preferences, under API.
 
-- `STEAM_GRID_API_URL`, `STEAM_GRID_IMAGES_URL`, `STEAM_GRID_STORE_URL` : API Steam, SteamGridDB et boutique Steam.
-- `STEAM_GRID_STEAM_DIR` (hors Windows) : dossier de Steam.
-- `STEAM_GRID_SAVE_DIR` : dossier de téléchargement, sans fenêtre de choix.
+They stay on your computer, in Windows Credential Manager. To see your family's games, you sign in on Steam's own website, in a window of the app. The app never sees your password.
 
-## Compiler pour Windows depuis Linux
+## En français
 
-Il faut `mingw-w64` et la cible Rust `x86_64-pc-windows-gnu`.
+App Windows pour choisir les images de sa bibliothèque Steam, avec les images de [SteamGridDB](https://www.steamgriddb.com). Elle liste vos jeux et ceux de votre famille Steam, applique les images dans Steam ou les télécharge, et peut les remettre si Steam les perd. L'interface existe en anglais et en français : la langue se choisit au premier lancement, puis dans les réglages.
 
-    npm run tauri build -- --no-bundle --target x86_64-pc-windows-gnu
+Il faut une clé Steam et une clé SteamGridDB, gratuites, à saisir dans l'app. Elles restent sur votre ordinateur.
 
-`WebView2Loader.dll` doit rester à côté de `steam-grid.exe`.
+## Development
+
+The app uses Tauri 2, Rust and Svelte 5. Code comments are in French.
+
+- `crates/steam-core`: local accounts, Steam and SteamGridDB APIs, Steam family, images in Steam, key storage. It doesn't depend on the interface.
+- `src-tauri`: window, and commands called by the interface.
+- `src`: interface. Texts are in `src/lib/i18n`.
+
+```
+npm install
+npm run tauri dev
+npm run check
+cargo test -p steam-core
+npm run tauri build
+```
+
+In development builds, these variables replace the real services with fake ones:
+
+- `STEAM_GRID_API_URL`, `STEAM_GRID_IMAGES_URL`, `STEAM_GRID_STORE_URL`: Steam API, SteamGridDB and Steam store.
+- `STEAM_GRID_STEAM_DIR` (outside Windows): Steam folder.
+- `STEAM_GRID_SAVE_DIR`: download folder, without the folder picker.
+
+To build from Linux, install `mingw-w64`, `nsis` and the Rust target `x86_64-pc-windows-gnu`, then add `-- --target x86_64-pc-windows-gnu` to the build command. `WebView2Loader.dll` must then stay next to `steam-grid.exe`.
+
+To prepare a release, change the version in `package.json` and `src-tauri/Cargo.toml`, then push a tag such as `v0.5.0`. GitHub builds the installer and creates a draft release.
+
+## License
+
+[MIT](LICENSE). This project is not affiliated with Valve or SteamGridDB.
