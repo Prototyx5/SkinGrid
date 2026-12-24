@@ -31,7 +31,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          7z a "steam-grid-$GITHUB_REF_NAME-portable.zip" ./target/release/steam-grid.exe
+          7z a "SkinGrid-$GITHUB_REF_NAME-portable.zip" ./target/release/SkinGrid.exe
           gh release create "$GITHUB_REF_NAME" --draft --generate-notes \
             target/release/bundle/nsis/*-setup.exe \
-            "steam-grid-$GITHUB_REF_NAME-portable.zip"
+            "SkinGrid-$GITHUB_REF_NAME-portable.zip"

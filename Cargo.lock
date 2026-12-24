@@ -2815,6 +2815,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
+name = "skingrid"
+version = "0.5.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "steam-core",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tokio",
+]
+
+[[package]]
 name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2887,19 +2900,6 @@ dependencies = [
  "thiserror 2.0.24",
  "tokio",
  "winreg 0.55.0",
-]
-
-[[package]]
-name = "steam-grid"
-version = "0.5.0"
-dependencies = [
- "serde",
- "serde_json",
- "steam-core",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tokio",
 ]
 
 [[package]]

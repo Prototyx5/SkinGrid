@@ -1,4 +1,4 @@
-# Steam Grid
+# SkinGrid
 
 A Windows app to choose the images of your Steam library, with artwork from [SteamGridDB](https://www.steamgriddb.com). [En français](#en-français).
 
@@ -46,7 +46,7 @@ In development builds, these variables replace the real services with fake ones:
 - `STEAM_GRID_STEAM_DIR` (outside Windows): Steam folder.
 - `STEAM_GRID_SAVE_DIR`: download folder, without the folder picker.
 
-To build from Linux, install `mingw-w64`, `nsis` and the Rust target `x86_64-pc-windows-gnu`, then add `-- --target x86_64-pc-windows-gnu` to the build command. `WebView2Loader.dll` must then stay next to `steam-grid.exe`.
+To build from Linux, install `mingw-w64`, `nsis` and the Rust target `x86_64-pc-windows-gnu`, then add `-- --target x86_64-pc-windows-gnu` to the build command. `WebView2Loader.dll` must then stay next to `SkinGrid.exe`.
 
 To prepare a release, change the version in `package.json` and `src-tauri/Cargo.toml`, then push a tag such as `v0.5.0`. GitHub builds the installer and creates a draft release.
 

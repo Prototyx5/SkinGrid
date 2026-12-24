@@ -24,6 +24,7 @@ mod store {
     use keyring::Entry;
 
     fn entry(name: &str) -> Result<Entry> {
+        // Ancien nom de l'app : le changer ferait perdre les clés déjà enregistrées.
         Entry::new("steam-grid", name).map_err(|e| Error::Storage(e.to_string()))
     }
 

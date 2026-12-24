@@ -1,6 +1,6 @@
 [package]
-name = "steam-grid"
-version = "0.5.0"
+name = "skingrid"
+version = "0.5.1"
 edition = "2021"
 description = "Choose the images of your Steam library"
 license = "MIT"
