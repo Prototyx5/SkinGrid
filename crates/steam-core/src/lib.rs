@@ -6,6 +6,7 @@ pub mod artwork;
 mod error;
 pub mod family;
 mod http;
+mod language;
 pub mod secrets;
 pub mod steamgriddb;
 #[cfg(test)]
@@ -13,3 +14,4 @@ mod test_server;
 pub mod vdf;
 
 pub use error::{Error, Result};
+pub use language::Language;

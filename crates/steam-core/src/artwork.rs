@@ -5,6 +5,7 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::{BTreeMap, HashMap},
     fs, io,
     path::{Path, PathBuf},
     time::{Duration, UNIX_EPOCH},
@@ -75,16 +76,12 @@ impl Artwork {
     }
 
     /// Enregistre l'image sous un nom lisible, sans remplacer un fichier existant.
-    pub fn save_to(&self, folder: &Path, game: &str, slot: Slot) -> Result<PathBuf> {
+    /// `label` décrit l'image, par exemple « hero ».
+    pub fn save_to(&self, folder: &Path, game: &str, label: &str) -> Result<PathBuf> {
         let extension = match self.format {
             Format::Png => "png",
             Format::Jpeg => "jpg",
             Format::Webp => "webp",
-        };
-        let label = match slot {
-            Slot::Portrait => "grid",
-            Slot::Landscape => "grid horizontale",
-            Slot::Hero => "hero",
         };
         let base = format!("{} - {label}", file_name(game));
         for number in 1.. {
@@ -112,7 +109,7 @@ fn file_name(name: &str) -> String {
         .collect();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     match clean.trim_end_matches(['.', ' ']) {
-        "" => "Jeu".to_owned(),
+        "" => "Steam".to_owned(),
         clean => clean.to_owned(),
     }
 }
@@ -122,7 +119,6 @@ fn file_name(name: &str) -> String {
 pub struct CustomImage {
     pub app_id: u32,
     pub slot: Slot,
-    pub path: PathBuf,
     /// Change quand le fichier est remplacé.
     pub modified: u64,
     /// Vrai si cette image vient de l'app et que la précédente peut être rétablie.
@@ -139,16 +135,26 @@ struct Backup {
 }
 
 const BACKUP_FILE: &str = "backup.json";
+const KEPT_FILE: &str = "kept.json";
+
+/// Fichier du dossier de Steam qui sert d'image à un emplacement.
+#[derive(Debug, Clone)]
+struct GridFile {
+    name: String,
+    /// Taille et date en millisecondes : elles changent quand le fichier est remplacé.
+    stamp: (u64, u64),
+}
 
 /// Images personnalisées d'un compte sur cet ordinateur.
 pub struct SteamLibrary {
     grid: PathBuf,
     backups: PathBuf,
+    kept: PathBuf,
 }
 
 impl SteamLibrary {
-    /// `backups` est le dossier où l'app garde les images remplacées.
-    pub fn open(steam: &Path, steam_id: &str, backups: &Path) -> Result<Self> {
+    /// `data` est le dossier où l'app garde ses copies d'images.
+    pub fn open(steam: &Path, steam_id: &str, data: &Path) -> Result<Self> {
         let account = steam_id
             .parse::<u64>()
             .ok()
@@ -159,7 +165,11 @@ impl SteamLibrary {
         if !config.is_dir() {
             return Err(Error::AccountNotOnComputer);
         }
-        Ok(Self { grid: config.join("grid"), backups: backups.join(account) })
+        Ok(Self {
+            grid: config.join("grid"),
+            backups: data.join("backups").join(&account),
+            kept: data.join("kept").join(account),
+        })
     }
 
     pub fn folder(&self) -> &Path {
@@ -251,38 +261,161 @@ impl SteamLibrary {
         names.iter().try_for_each(|name| fs::remove_file(self.grid.join(name)).map_err(storage))
     }
 
+    /// Images que Steam utilise, quel que soit l'outil qui les a posées.
+    fn files(&self) -> BTreeMap<(u32, Slot), GridFile> {
+        let mut files = BTreeMap::<_, GridFile>::new();
+        for entry in fs::read_dir(&self.grid).into_iter().flatten().flatten() {
+            let Ok(name) = entry.file_name().into_string() else { continue };
+            let Some(key) = parse_name(&name) else { continue };
+            // `metadata` suit les liens, contrairement à celle de `entry`.
+            let Ok(data) = fs::metadata(entry.path()) else { continue };
+            if !data.is_file() {
+                continue;
+            }
+            let file = GridFile { name, stamp: stamp(&data) };
+            // Un ancien fichier d'une autre extension peut rester : le plus récent compte.
+            if files.get(&key).is_none_or(|known| known.stamp.1 < file.stamp.1) {
+                files.insert(key, file);
+            }
+        }
+        files
+    }
+
     pub fn custom_images(&self) -> Vec<CustomImage> {
-        let Ok(entries) = fs::read_dir(&self.grid) else {
-            return Vec::new();
-        };
-        entries
-            .flatten()
-            .filter_map(|entry| {
-                let path = entry.path();
-                let extension = path.extension()?.to_str()?.to_ascii_lowercase();
-                if !EXTENSIONS.contains(&extension.as_str()) {
-                    return None;
-                }
-                let stem = path.file_stem()?.to_str()?;
-                let (id, slot) = if let Some(id) = stem.strip_suffix("_hero") {
-                    (id, Slot::Hero)
-                } else if let Some(id) = stem.strip_suffix('p') {
-                    (id, Slot::Portrait)
-                } else {
-                    (stem, Slot::Landscape)
-                };
-                let app_id = id.parse().ok()?;
-                let modified = entry.metadata().ok()?.modified().ok()?;
-                Some(CustomImage {
-                    app_id,
-                    slot,
-                    modified: modified.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64,
-                    restorable: self.backup(app_id, slot).is_some(),
-                    path,
-                })
+        self.files()
+            .into_iter()
+            .map(|((app_id, slot), file)| CustomImage {
+                app_id,
+                slot,
+                modified: file.stamp.1,
+                restorable: self.backup(app_id, slot).is_some(),
             })
             .collect()
     }
+
+    /// Contenu et type de l'image personnalisée d'un emplacement.
+    pub fn read(&self, app_id: u32, slot: Slot) -> Option<(Vec<u8>, &'static str)> {
+        let newest = self
+            .current(app_id, slot)
+            .into_iter()
+            .map(|name| self.grid.join(name))
+            .max_by_key(|path| fs::metadata(path).map_or(0, |data| stamp(&data).1))?;
+        let artwork = Artwork::from_bytes(fs::read(newest).ok()?).ok()?;
+        let mime = match artwork.format {
+            Format::Png => "image/png",
+            Format::Jpeg => "image/jpeg",
+            Format::Webp => "image/webp",
+        };
+        Some((artwork.bytes, mime))
+    }
+
+    /// Garde une copie des images personnalisées et remet celles que Steam a perdues.
+    /// Une image changée ailleurs n'est jamais remplacée : c'est sa copie qui est mise à jour.
+    /// Renvoie les emplacements remis en place.
+    pub fn keep(&self) -> Result<Vec<(u32, Slot)>> {
+        fs::create_dir_all(&self.kept).map_err(storage)?;
+        let mut kept = self.kept_files();
+        let files = self.files();
+
+        for file in files.values() {
+            if kept.get(&file.name) == Some(&file.stamp) && self.kept.join(&file.name).is_file() {
+                continue;
+            }
+            copy(&self.grid.join(&file.name), &self.kept.join(&file.name))?;
+            kept.insert(file.name.clone(), file.stamp);
+        }
+
+        let mut put_back = Vec::new();
+        for name in kept.keys().cloned().collect::<Vec<_>>() {
+            let key = parse_name(&name);
+            let copied = self.kept.join(&name);
+            match key.map(|key| (key, files.get(&key))) {
+                // L'emplacement est vide dans Steam : l'image y retourne.
+                Some((key, None)) if copied.is_file() => {
+                    fs::create_dir_all(&self.grid).map_err(storage)?;
+                    let target = self.grid.join(&name);
+                    copy(&copied, &target)?;
+                    kept.insert(name, stamp(&fs::metadata(target).map_err(storage)?));
+                    put_back.push(key);
+                }
+                Some((_, Some(file))) if file.name == name => {}
+                // Copie d'une image remplacée par un fichier d'une autre extension.
+                _ => {
+                    let _ = fs::remove_file(copied);
+                    kept.remove(&name);
+                }
+            }
+        }
+        self.write_kept(&kept)?;
+        put_back.sort();
+        Ok(put_back)
+    }
+
+    /// Oublie la copie d'un emplacement, pour ne pas la remettre dans Steam.
+    pub fn forget(&self, app_id: u32, slot: Slot) -> Result<()> {
+        let mut kept = self.kept_files();
+        let names: Vec<_> =
+            kept.keys().filter(|name| parse_name(name) == Some((app_id, slot))).cloned().collect();
+        for name in &names {
+            let _ = fs::remove_file(self.kept.join(name));
+            kept.remove(name);
+        }
+        if names.is_empty() { Ok(()) } else { self.write_kept(&kept) }
+    }
+
+    /// Retire de Steam une image que l'app y a remise, et n'y revient plus.
+    pub fn take_off(&self, app_id: u32, slot: Slot) -> Result<()> {
+        self.forget(app_id, slot)?;
+        self.remove(&self.current(app_id, slot))
+    }
+
+    /// Efface toutes les copies gardées. Les images de Steam ne changent pas.
+    pub fn forget_all(&self) -> Result<()> {
+        match fs::remove_dir_all(&self.kept) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(storage(error)),
+            _ => Ok(()),
+        }
+    }
+
+    /// Images gardées et état du fichier de Steam au moment de la copie.
+    fn kept_files(&self) -> HashMap<String, (u64, u64)> {
+        fs::read(self.kept.join(KEPT_FILE))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn write_kept(&self, kept: &HashMap<String, (u64, u64)>) -> Result<()> {
+        let state = serde_json::to_vec(kept).map_err(|e| Error::Storage(e.to_string()))?;
+        fs::write(self.kept.join(KEPT_FILE), state).map_err(storage)
+    }
+}
+
+/// Reconnaît le jeu et l'emplacement dans un nom comme `620_hero.png`.
+fn parse_name(name: &str) -> Option<(u32, Slot)> {
+    let (stem, extension) = name.rsplit_once('.')?;
+    if !EXTENSIONS.iter().any(|known| known.eq_ignore_ascii_case(extension)) {
+        return None;
+    }
+    let (id, slot) = if let Some(id) = stem.strip_suffix("_hero") {
+        (id, Slot::Hero)
+    } else if let Some(id) = stem.strip_suffix('p') {
+        (id, Slot::Portrait)
+    } else {
+        (stem, Slot::Landscape)
+    };
+    Some((id.parse().ok()?, slot))
+}
+
+fn stamp(data: &fs::Metadata) -> (u64, u64) {
+    let modified = data.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+    (data.len(), modified.map_or(0, |time| time.as_millis() as u64))
+}
+
+/// Copie en deux temps, pour ne jamais laisser une image à moitié écrite.
+fn copy(from: &Path, to: &Path) -> Result<()> {
+    let temporary = to.with_extension("steam-grid.tmp");
+    fs::copy(from, &temporary).and_then(|_| fs::rename(&temporary, to)).map_err(storage)
 }
 
 fn fingerprint(bytes: &[u8]) -> String {
@@ -308,7 +441,7 @@ mod tests {
             Self(path)
         }
         fn library(&self) -> SteamLibrary {
-            SteamLibrary::open(&self.0, ID, &self.0.join("backups")).unwrap()
+            SteamLibrary::open(&self.0, ID, &self.0.join("data")).unwrap()
         }
         fn write(&self, name: &str, content: &[u8]) {
             let grid = self.0.join("userdata/42/config/grid");
@@ -404,6 +537,71 @@ mod tests {
     }
 
     #[test]
+    fn images_from_other_tools_are_recognised() {
+        let folder = Folder::new();
+        folder.write("620p.jpg", b"ancienne");
+        std::thread::sleep(Duration::from_millis(20));
+        folder.write("620p.PNG", &png(7).bytes);
+        folder.write("620_hero.jpg", &[0xff, 0xd8, 0xff, 1]);
+        folder.write("440.png", &png(8).bytes);
+        for ignored in ["620_logo.png", "620_icon.png", "620.json", "620p.steam-grid.tmp", "notes.png"] {
+            folder.write(ignored, b"x");
+        }
+        let library = folder.library();
+        let found: Vec<_> =
+            library.custom_images().iter().map(|i| (i.app_id, i.slot, i.restorable)).collect();
+        assert_eq!(
+            found,
+            [(440, Slot::Landscape, false), (620, Slot::Portrait, false), (620, Slot::Hero, false)]
+        );
+        assert_eq!(library.read(440, Slot::Landscape).unwrap(), (png(8).bytes, "image/png"));
+        assert_eq!(library.read(620, Slot::Hero).unwrap().1, "image/jpeg");
+        assert!(library.read(440, Slot::Hero).is_none());
+    }
+
+    #[test]
+    fn lost_images_come_back() {
+        let folder = Folder::new();
+        folder.write("440_hero.jpg", b"autre outil");
+        let library = folder.library();
+        library.apply(620, Slot::Portrait, &png(1)).unwrap();
+        assert!(library.keep().unwrap().is_empty());
+        let before = folder.files();
+
+        fs::remove_dir_all(library.folder()).unwrap();
+        assert_eq!(library.keep().unwrap(), [(440, Slot::Hero), (620, Slot::Portrait)]);
+        assert_eq!(folder.files(), before);
+        assert!(library.custom_images()[1].restorable);
+        assert!(library.keep().unwrap().is_empty());
+
+        // La personne n'en voulait plus : l'image ne revient pas.
+        library.take_off(440, Slot::Hero).unwrap();
+        assert!(library.keep().unwrap().is_empty());
+        assert_eq!(folder.files(), [file("620p.png", &png(1).bytes)]);
+    }
+
+    #[test]
+    fn an_image_changed_elsewhere_replaces_the_kept_copy() {
+        let folder = Folder::new();
+        folder.write("620p.png", b"v1");
+        let library = folder.library();
+        library.keep().unwrap();
+        fs::remove_file(library.folder().join("620p.png")).unwrap();
+        folder.write("620p.jpg", b"version 2");
+        assert!(library.keep().unwrap().is_empty());
+        assert_eq!(folder.files(), [file("620p.jpg", b"version 2")]);
+
+        fs::remove_file(library.folder().join("620p.jpg")).unwrap();
+        assert_eq!(library.keep().unwrap(), [(620, Slot::Portrait)]);
+        assert_eq!(folder.files(), [file("620p.jpg", b"version 2")]);
+
+        fs::remove_file(library.folder().join("620p.jpg")).unwrap();
+        library.forget_all().unwrap();
+        assert!(library.keep().unwrap().is_empty());
+        assert!(folder.files().is_empty());
+    }
+
+    #[test]
     fn account_must_exist_on_this_computer() {
         let folder = Folder::new();
         let open = |id| SteamLibrary::open(&folder.0, id, &folder.0).err().unwrap();
@@ -415,8 +613,8 @@ mod tests {
     fn saved_files_have_readable_names_and_replace_nothing() {
         let folder = Folder::new();
         let name = "Baldur's Gate 3: Édition / Test?.";
-        let first = png(1).save_to(&folder.0, name, Slot::Hero).unwrap();
-        let second = png(2).save_to(&folder.0, name, Slot::Hero).unwrap();
+        let first = png(1).save_to(&folder.0, name, "hero").unwrap();
+        let second = png(2).save_to(&folder.0, name, "hero").unwrap();
         assert_eq!(first.file_name().unwrap(), "Baldur's Gate 3 Édition Test - hero.png");
         assert_eq!(second.file_name().unwrap(), "Baldur's Gate 3 Édition Test - hero (2).png");
         assert_eq!(fs::read(first).unwrap(), png(1).bytes);

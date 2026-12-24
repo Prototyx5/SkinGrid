@@ -1,0 +1,180 @@
+import type { en } from "./en";
+
+export const fr: typeof en = {
+  retry: "Réessayer",
+  close: "Fermer",
+  cancel: "Annuler",
+  settings: "Réglages",
+  version: (version) => `Version ${version}`,
+  loadingLibrary: "Chargement de votre bibliothèque…",
+
+  slots: { portrait: "Grid", landscape: "Grid horizontale", hero: "Hero" },
+
+  header: {
+    search: "Rechercher un jeu",
+    library: "Bibliothèque",
+    mine: "Mes jeux",
+    family: "Famille",
+    refresh: "Actualiser",
+    refreshing: "Actualisation…",
+    source: "Les images sont fournies par SteamGridDB.",
+    about: "D'où viennent les images ?",
+  },
+
+  library: {
+    collapse: "Réduire",
+    expand: "Agrandir",
+    logOut: "Déconnecter",
+    filtered: "Filtré",
+    onlyCovered: "Avec images SteamGridDB",
+    toCheck: (count) => `Encore ${count} à vérifier…`,
+    changes: "Afficher",
+    all: "Tous les jeux",
+    unchanged: "Pas encore modifiés",
+    without: { portrait: "Sans Grid modifiée", landscape: "Sans Grid horizontale modifiée", hero: "Sans Hero modifié" },
+    searching: "Recherche des jeux qui ont des images…",
+    noMatch: "Aucun jeu trouvé",
+    noGames: "Ce compte ne possède aucun jeu.",
+    noFamilyGames: "Votre famille ne partage aucun autre jeu.",
+  },
+
+  family: {
+    loading: "Chargement de la famille…",
+    invite:
+      "Connectez-vous à Steam pour voir les jeux que votre famille partage. La connexion se fait sur le site de Steam et reste sur cet ordinateur.",
+    logIn: "Se connecter à Steam",
+  },
+
+  game: {
+    chosenGrid: "Grid choisie",
+    apply: "Appliquer dans Steam",
+    applying: "Application…",
+    applied: "C'est appliqué. Redémarrez Steam si l'image n'y apparaît pas.",
+    download: "Télécharger",
+    downloading: "Enregistrement…",
+    downloaded: (folder) => `Enregistré dans ${folder}`,
+    restore: "Rétablir",
+    restoring: "Retour…",
+    restored: "Les images d'avant sont rétablies. Redémarrez Steam si elles n'y apparaissent pas.",
+    chooseFirst: "Choisissez d'abord une image ci-dessous",
+  },
+
+  images: {
+    types: "Type d'image",
+    none: "Aucune image avec ces filtres",
+    nsfwOnly: "NSFW uniquement",
+    animated: "Images animées",
+    list: "Images proposées",
+    current: "Dans Steam",
+    keepCurrent: "Garder l'image actuellement dans Steam",
+    image: (number, author) => `Image ${number}${author ? `, par ${author}` : ""}`,
+    by: (author, size) => `Par ${author}, ${size}`,
+    isAnimated: "Animée",
+    enlarge: "Agrandir",
+    enlargeImage: (number) => `Agrandir l'image ${number}`,
+    loading: "Chargement des images…",
+    empty: "SteamGridDB n'a aucune image pour ce jeu avec ces filtres.",
+    more: "Afficher plus d'images",
+  },
+
+  viewer: {
+    title: "Image en grand",
+    position: (number, total) => `Image ${number} sur ${total}`,
+    loading: "Chargement…",
+    failed: "Cette image ne se charge pas.",
+    previous: "Image précédente",
+    next: "Image suivante",
+    author: (name) => `, par ${name}`,
+    choose: "Choisir cette image",
+    chosen: "Déjà choisie",
+  },
+
+  connection: {
+    title: "Connecter votre bibliothèque",
+    accounts: "Comptes trouvés sur cet ordinateur",
+    account: "Compte Steam",
+    accountHint: "Adresse du profil ou SteamID64",
+    steamKey: "Clé Steam",
+    steamKeyHelp: "À créer sur steamcommunity.com/dev/apikey",
+    gridKey: "Clé SteamGridDB",
+    gridKeyHelp: "À créer sur steamgriddb.com, dans Préférences puis API. Elle est nécessaire pour choisir des images.",
+    saved: "Déjà enregistrée",
+    checking: "Vérification…",
+    show: "Afficher mes jeux",
+    save: "Enregistrer",
+    privacy: "Vos clés restent sur cet ordinateur, dans le Gestionnaire d'identification de Windows.",
+  },
+
+  preferences: {
+    language: "Langue",
+    images: "Images dans Steam",
+    keep: "Se souvenir de mes images",
+    keepHelp:
+      "L'app garde une copie de vos images personnalisées. Si Steam en perd une, l'app la remet à sa prochaine ouverture.",
+    found: (count, folder) =>
+      `${count > 1 ? `${count} images personnalisées trouvées` : `${count} image personnalisée trouvée`} dans ${folder}`,
+    tour: "Visite guidée",
+    tourHelp: "Revoir en une minute comment l'app fonctionne.",
+    startTour: "Lancer la visite",
+    connection: "Compte et clés",
+  },
+
+  putBack: {
+    message: (count, games) =>
+      `${count > 1 ? `${count} images avaient disparu de Steam et ont été remises` : "1 image avait disparu de Steam et a été remise"}${games.length ? ` : ${games.join(", ")}` : ""}.`,
+    remove: "Retirer de Steam",
+    keep: "Garder",
+    failed: (reason) => `L'app n'a pas pu garder une copie de vos images. ${reason}`,
+  },
+
+  tour: {
+    welcome: "Bienvenue !",
+    offer: "Voulez-vous une visite rapide ? Elle dure environ une minute, et vous pourrez la relancer depuis les réglages.",
+    start: "Commencer la visite",
+    skip: "Non merci",
+    stop: "Passer",
+    back: "Retour",
+    next: "Suivant",
+    finish: "Terminer",
+    step: (number, total) => `${number} sur ${total}`,
+    steps: {
+      library: ["Vos jeux", "Cliquez sur un jeu pour voir ses images. Le menu du haut peut n'afficher que les jeux pas encore modifiés."],
+      source: ["Les jeux de votre famille", "Passez sur Famille pour voir les jeux que votre famille Steam partage avec vous."],
+      slots: [
+        "Trois types d'images",
+        "Grid est la jaquette verticale, Grid horizontale la version large, et Hero la bannière en haut de la page du jeu.",
+      ],
+      filters: ["Les filtres", "Affichez seulement les images NSFW, ou masquez les images animées."],
+      results: ["Choisir une image", "Cliquez sur une image pour la choisir. La loupe l'affiche en grand."],
+      actions: ["Utiliser vos images", "Appliquez-les dans Steam ou téléchargez-les. Une fois appliquées, vous pouvez rétablir les précédentes."],
+      settings: ["Les réglages", "Changez la langue, ou laissez l'app remettre vos images si Steam les perd."],
+    },
+  },
+
+  errors: {
+    missing_key: "Ajoutez votre clé Steam pour continuer.",
+    invalid_key: "Steam a refusé cette clé. Vérifiez qu'elle est copiée en entier.",
+    missing_grid_key: "Ajoutez votre clé SteamGridDB dans les réglages pour voir les images.",
+    invalid_grid_key: "SteamGridDB a refusé cette clé. Vérifiez-la dans les réglages.",
+    invalid_steam_id: "Ce compte n'est pas reconnu. Collez l'adresse du profil ou son SteamID64.",
+    profile_not_found: "Aucun profil Steam ne porte ce nom.",
+    private_library:
+      "La liste des jeux de ce compte est privée. Utilisez la clé de ce même compte, ou rendez les détails de jeu publics dans Steam.",
+    login_required: "Connectez-vous à Steam pour voir les jeux de votre famille.",
+    login_cancelled: "La connexion à Steam a été annulée.",
+    family_refused: "Vous êtes connecté, mais Steam refuse de donner la liste de votre famille à l'app.",
+    wrong_account: "Vous vous êtes connecté avec un autre compte que celui des réglages.",
+    no_family: "Ce compte ne fait partie d'aucune famille Steam.",
+    steam_not_found: "Steam est introuvable sur cet ordinateur.",
+    account_not_on_computer:
+      "Ce compte Steam n'a jamais été utilisé sur cet ordinateur. Connectez-le d'abord dans Steam.",
+    unknown_image: "Cette image n'est pas utilisable. Choisissez-en une autre.",
+    rate_limited: "Trop de requêtes envoyées. Réessayez dans quelques minutes.",
+    timeout: "Le serveur met trop de temps à répondre. Réessayez dans un instant.",
+    bad_response: "Le serveur a envoyé une réponse inattendue. Réessayez dans un instant.",
+  },
+  serverError: (code) => `Le serveur a répondu par l'erreur ${code}. Réessayez dans un instant.`,
+  networkError: (cause) => `Connexion au serveur impossible (${cause}).`,
+  storageError: (cause) => `Enregistrement impossible (${cause}).`,
+  unknownError: (cause) => `Erreur : ${cause}`,
+};

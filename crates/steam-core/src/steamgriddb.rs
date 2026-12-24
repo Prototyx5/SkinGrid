@@ -8,7 +8,7 @@ use serde_json::Value;
 const BASE_URL: &str = "https://www.steamgriddb.com/api/v2";
 
 /// Emplacements d'image de la bibliothèque Steam.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Slot {
     /// Jaquette verticale.

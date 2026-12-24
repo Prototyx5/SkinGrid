@@ -1,10 +1,16 @@
 <script lang="ts">
-  import { getVersion } from "@tauri-apps/api/app";
+  import { getName, getVersion } from "@tauri-apps/api/app";
+  import { i18n } from "./i18n/index.svelte";
+
+  // Le nom et la version viennent de la configuration : aucun texte ne les répète.
+  const info = Promise.all([getName(), getVersion()]);
 </script>
 
 <div>
-  <strong>Steam Grid</strong>
-  {#await getVersion() then version}<small>Version {version}</small>{/await}
+  {#await info then [name, version]}
+    <strong>{name}</strong>
+    <small>{i18n.t.version(version)}</small>
+  {/await}
 </div>
 
 <style>

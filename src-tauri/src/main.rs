@@ -12,7 +12,7 @@ use steam_core::{
     family::{self, FamilyGame},
     secrets::{self, Secret},
     steamgriddb::{Filters, ImagePage, Slot, SteamGridDb},
-    Error, Result,
+    Error, Language, Result,
 };
 use tauri::AppHandle;
 
@@ -38,8 +38,9 @@ fn api_url() -> String {
     api::BASE_URL.to_owned()
 }
 
-fn saved_steam_api() -> Result<SteamApi> {
-    steam_api(&secrets::load(Secret::Steam)?.ok_or(Error::MissingKey)?)
+fn saved_steam_api(app: &AppHandle) -> Result<SteamApi> {
+    let key = secrets::load(Secret::Steam)?.ok_or(Error::MissingKey)?;
+    Ok(steam_api(&key)?.with_language(Settings::language(app)))
 }
 
 fn steamgriddb(key: &str) -> Result<SteamGridDb> {
@@ -48,6 +49,26 @@ fn steamgriddb(key: &str) -> Result<SteamGridDb> {
         return SteamGridDb::with_base_url(key, &url);
     }
     SteamGridDb::new(key)
+}
+
+/// Séparées des clés : elles se lisent même si le coffre de Windows ne répond pas.
+#[derive(Serialize)]
+struct Preferences {
+    language: Option<Language>,
+    keep_images: bool,
+}
+
+#[tauri::command(async)]
+fn get_preferences(app: AppHandle) -> Preferences {
+    let settings = Settings::load(&app);
+    Preferences { language: settings.language, keep_images: settings.keep_images }
+}
+
+#[tauri::command(async)]
+fn set_language(app: AppHandle, language: Language) -> Result<()> {
+    let mut settings = Settings::load(&app);
+    settings.language = Some(language);
+    settings.save(&app)
 }
 
 #[tauri::command(async)]
@@ -94,12 +115,12 @@ async fn save_setup(
 #[tauri::command]
 async fn list_games(app: AppHandle) -> Result<Vec<Game>> {
     let steam_id = Settings::load(&app).steam_id.ok_or(Error::InvalidSteamId)?;
-    saved_steam_api()?.owned_games(&steam_id).await
+    saved_steam_api(&app)?.owned_games(&steam_id).await
 }
 
 #[tauri::command]
-async fn store_images(app_ids: Vec<u32>) -> Result<Vec<StoreImages>> {
-    saved_steam_api()?.store_images(&app_ids).await
+async fn store_images(app: AppHandle, app_ids: Vec<u32>) -> Result<Vec<StoreImages>> {
+    saved_steam_api(&app)?.store_images(&app_ids).await
 }
 
 /// Jeux partagés par la famille. Sans `interactive`, aucune fenêtre ne s'affiche :
@@ -119,7 +140,8 @@ async fn list_family(app: AppHandle, interactive: bool) -> Result<Vec<FamilyGame
         settings.family_connected = true;
         settings.save(&app)?;
     }
-    let api = SteamApi::with_access_token(session.access_token(), &api_url())?;
+    let api = SteamApi::with_access_token(session.access_token(), &api_url())?
+        .with_language(Settings::language(&app));
     let games = family::shared_games(&api, &session.steam_id).await;
     if matches!(games, Err(Error::LoginRequired)) {
         // La session vient d'être vérifiée : redemander une connexion n'y changerait rien.
@@ -153,7 +175,16 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(session::Session::default())
+        .register_asynchronous_uri_scheme_protocol(library::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            // Lire le fichier ici bloquerait la fenêtre.
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(library::serve(&app, request.uri().path()));
+            });
+        })
         .invoke_handler(tauri::generate_handler![
+            get_preferences,
+            set_language,
             get_setup,
             save_setup,
             list_games,
@@ -163,10 +194,13 @@ fn main() {
             list_family,
             family_log_out,
             library::custom_images,
+            library::keep_images,
+            library::set_keep_images,
+            library::take_off_images,
             library::apply_images,
             library::restore_images,
             library::save_images
         ])
         .run(tauri::generate_context!())
-        .expect("impossible de démarrer l'application");
+        .expect("the app could not start");
 }

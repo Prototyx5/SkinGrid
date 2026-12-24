@@ -6,6 +6,7 @@
     errorMessage,
     restoreImages,
     saveImages,
+    SLOTS,
     type Choice,
     type Filters,
     type Game,
@@ -17,28 +18,38 @@
   import { Coverage } from "./coverage.svelte";
   import { Customs } from "./customs.svelte";
   import { Family } from "./family.svelte";
+  import Help from "./Help.svelte";
+  import { i18n } from "./i18n/index.svelte";
   import Gallery from "./Gallery.svelte";
   import Icon from "./Icon.svelte";
   import Library from "./Library.svelte";
   import Media from "./Media.svelte";
-  import { readFlag, writeFlag } from "./preferences";
+  import { readChoice, readFlag, writeChoice, writeFlag } from "./preferences";
   import { normalize } from "./search";
+  import Settings from "./Settings.svelte";
   import { heroSources } from "./steam-images";
   import SteamImage from "./SteamImage.svelte";
   import Switch from "./Switch.svelte";
+  import Tour from "./Tour.svelte";
 
   interface Props {
     games: Game[];
     loading: boolean;
     error: string;
     onrefresh: () => void;
-    onsettings: () => void;
+    /** Le compte ou les clés ont changé dans les réglages. */
+    onsaved: (games: Game[]) => void;
   }
   interface Notice {
     text: string;
     failed?: boolean;
   }
-  let { games, loading, error, onrefresh, onsettings }: Props = $props();
+  let { games, loading, error, onrefresh, onsaved }: Props = $props();
+
+  /** Jeux à afficher selon leurs images personnalisées : tous, sans aucune, ou sans une en particulier. */
+  const CHANGES = ["all", "none", ...SLOTS] as const;
+
+  const t = $derived(i18n.t);
 
   let query = $state("");
   let picked = $state.raw<Game>();
@@ -52,6 +63,11 @@
     animated: readFlag("animated", true),
   });
   let onlyCovered = $state(readFlag("only_covered", false));
+  let changes = $state(readChoice("changes", CHANGES));
+
+  let settings = $state(false);
+  /** Au premier lancement, la visite est seulement proposée. */
+  let tour = $state<"offer" | "start" | undefined>(readFlag("tour_seen", false) ? undefined : "offer");
 
   const coverage = new Coverage();
   const customs = new Customs();
@@ -69,7 +85,11 @@
     return indexed
       .filter(({ key }) => words.every((word) => key.includes(word)))
       .map(({ game }) => game)
-      .filter((game) => !onlyCovered || coverage.has(game.app_id));
+      .filter((game) => !onlyCovered || coverage.has(game.app_id))
+      .filter((game) => {
+        if (changes === "all") return true;
+        return changes === "none" ? !customs.changed(game.app_id) : !customs.has(game.app_id, changes);
+      });
   });
   const selected = $derived(picked ?? games[0]);
   const chosen = $derived(choices[selected?.app_id] ?? {});
@@ -117,13 +137,13 @@
     run("apply", async () => {
       await applyImages(selected.app_id, selection);
       await customs.load();
-      return "C'est appliqué. Redémarrez Steam si l'image n'y apparaît pas.";
+      return t.game.applied;
     });
 
   const save = () =>
     run("save", async () => {
       const folder = await saveImages(selected.name, selection);
-      return folder ? `Enregistré dans ${folder}` : undefined;
+      return folder ? t.game.downloaded(folder) : undefined;
     });
 
   const restore = () =>
@@ -132,10 +152,10 @@
       await restoreImages(id);
       choices = { ...choices, [id]: {} };
       await customs.load();
-      return "Les images d'avant sont rétablies. Redémarrez Steam si elles n'y apparaissent pas.";
+      return t.game.restored;
     });
 
-  const hint = $derived(selection.length ? undefined : "Choisissez d'abord une image ci-dessous");
+  const hint = $derived(selection.length ? undefined : t.game.chooseFirst);
 
   const checkCoverage = () =>
     coverage.check(
@@ -147,6 +167,7 @@
     writeFlag("nsfw_only", filters.nsfw_only);
     writeFlag("animated", filters.animated);
     writeFlag("only_covered", onlyCovered);
+    writeChoice("changes", changes);
   });
 
   $effect(() => {
@@ -159,6 +180,17 @@
   });
 
   onMount(() => customs.load());
+
+  const putBackGames = $derived.by(() => {
+    const names = new Map([...games, ...(family.games ?? [])].map((game) => [game.app_id, game.name]));
+    const known = [...new Set(customs.putBack.map((place) => names.get(place.app_id)))].filter((name) => name !== undefined);
+    return known.length > 4 ? [...known.slice(0, 4), "…"] : known;
+  });
+
+  function endTour() {
+    tour = undefined;
+    writeFlag("tour_seen", true);
+  }
 
   function resize(value: boolean) {
     wide = value;
@@ -190,21 +222,25 @@
     <Brand />
     <label>
       <Icon name="search" />
-      <input type="search" bind:value={query} placeholder="Rechercher un jeu" aria-label="Rechercher un jeu" />
+      <input type="search" bind:value={query} placeholder={t.header.search} aria-label={t.header.search} />
     </label>
-    <div class="tabs" role="group" aria-label="Bibliothèque">
-      <button aria-pressed={source === "mine"} onclick={() => show("mine")}>Mes jeux</button>
-      <button aria-pressed={source === "family"} onclick={() => show("family")}>Famille</button>
+    <div class="tabs" role="group" aria-label={t.header.library} data-tour="source">
+      <button aria-pressed={source === "mine"} onclick={() => show("mine")}>{t.header.mine}</button>
+      <button aria-pressed={source === "family"} onclick={() => show("family")}>{t.header.family}</button>
     </div>
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="actions">
-      <button class="pill" onclick={refresh} disabled={loading}>{loading ? "Actualisation…" : "Actualiser"}</button>
-      <button class="pill" onclick={onsettings}>Réglages</button>
+      <Help label={t.header.about} text={t.header.source} />
+      <button class="pill" onclick={refresh} disabled={loading}>
+        {loading ? t.header.refreshing : t.header.refresh}
+      </button>
+      <button class="pill" data-tour="settings" onclick={() => (settings = true)}>{t.settings}</button>
     </div>
   </header>
 
   <Library
-    title={source === "mine" ? "Mes jeux" : "Famille"}
+    title={source === "mine" ? t.header.mine : t.header.family}
+    filtered={onlyCovered || changes !== "all"}
     games={visible}
     {selected}
     {wide}
@@ -214,12 +250,21 @@
     onresize={resize}
   >
     {#snippet controls()}
-      <Switch bind:checked={onlyCovered} label="Avec images SteamGridDB" />
+      <label class="changes">
+        {t.library.changes}
+        <select bind:value={changes}>
+          <option value="all">{t.library.all}</option>
+          <option value="none">{t.library.unchanged}</option>
+          {#each SLOTS as slot (slot)}<option value={slot}>{t.library.without[slot]}</option>{/each}
+        </select>
+      </label>
+      <Switch bind:checked={onlyCovered} label={t.library.onlyCovered} />
+      {#if changes !== "all" && customs.error}<span role="alert">{customs.error}</span>{/if}
       {#if coverage.error}
         <span role="alert">{coverage.error}</span>
-        <button class="pill" onclick={checkCoverage}>Réessayer</button>
+        <button class="pill" onclick={checkCoverage}>{t.retry}</button>
       {:else if coverage.remaining}
-        <span role="status">Encore {coverage.remaining} à vérifier…</span>
+        <span role="status">{t.library.toCheck(i18n.number(coverage.remaining))}</span>
       {/if}
     {/snippet}
     {#snippet empty()}
@@ -227,22 +272,19 @@
         <p>
           {listed.length
             ? coverage.remaining
-              ? "Recherche des jeux qui ont des images…"
-              : "Aucun jeu trouvé"
+              ? t.library.searching
+              : t.library.noMatch
             : source === "mine"
-              ? "Ce compte ne possède aucun jeu."
-              : "Votre famille ne partage aucun autre jeu."}
+              ? t.library.noGames
+              : t.library.noFamilyGames}
         </p>
       {:else if family.busy}
-        <p role="status">Chargement de la famille…</p>
+        <p role="status">{t.family.loading}</p>
       {:else}
         <div class="connect">
           {#if family.error}<p role="alert">{family.error}</p>{/if}
-          <p>
-            Connectez-vous à Steam pour voir les jeux que votre famille partage. La connexion se fait sur
-            le site de Steam et reste sur cet ordinateur.
-          </p>
-          <button class="pill primary" onclick={() => family.load(true)}>Se connecter à Steam</button>
+          <p>{t.family.invite}</p>
+          <button class="pill primary" onclick={() => family.load(true)}>{t.family.logIn}</button>
         </div>
       {/if}
     {/snippet}
@@ -253,7 +295,7 @@
       <div class="title">
         <div class="chosen">
           {#if chosen.portrait}
-            {#key chosen.portrait.id}<Media src={chosen.portrait.url} alt="Grid choisie" />{/key}
+            {#key chosen.portrait.id}<Media src={chosen.portrait.url} alt={t.game.chosenGrid} />{/key}
           {:else}
             <Cover
               appId={selected.app_id}
@@ -264,16 +306,16 @@
         </div>
         <div class="text">
           <h1 title={selected.name}>{selected.name}</h1>
-          <div class="row">
+          <div class="row" data-tour="actions">
             <button class="pill primary" disabled={!selection.length || !!working} title={hint} onclick={apply}>
-              <Icon name="check" />{working === "apply" ? "Application…" : "Appliquer dans Steam"}
+              <Icon name="check" />{working === "apply" ? t.game.applying : t.game.apply}
             </button>
             <button class="pill" disabled={!selection.length || !!working} title={hint} onclick={save}>
-              <Icon name="download" />{working === "save" ? "Enregistrement…" : "Télécharger"}
+              <Icon name="download" />{working === "save" ? t.game.downloading : t.game.download}
             </button>
             {#if customs.restorable(selected.app_id)}
               <button class="pill" disabled={!!working} onclick={restore}>
-                <Icon name="undo" />{working === "restore" ? "Retour…" : "Rétablir"}
+                <Icon name="undo" />{working === "restore" ? t.game.restoring : t.game.restore}
               </button>
             {/if}
           </div>
@@ -281,11 +323,38 @@
         </div>
       </div>
       {#key `${selected.app_id} ${visit}`}
-        <Gallery game={selected} bind:filters {chosen} onchoose={choose} {onsettings} />
+        <Gallery
+          game={selected}
+          bind:filters
+          {chosen}
+          current={(slot) => customs.url(selected.app_id, slot)}
+          onchoose={choose}
+          onsettings={() => (settings = true)}
+        />
       {/key}
     </main>
   {/if}
+
+  {#if customs.putBack.length || customs.keepError}
+    <div class="toast">
+      {#if customs.keepError}
+        <p role="alert">{t.putBack.failed(customs.keepError)}</p>
+        <button class="pill" onclick={() => (customs.keepError = "")}>{t.close}</button>
+      {:else}
+        <p role="status">{t.putBack.message(customs.putBack.length, putBackGames)}</p>
+        <button class="pill" onclick={() => customs.takeOff()}>{t.putBack.remove}</button>
+        <button class="pill primary" onclick={() => (customs.putBack = [])}>{t.putBack.keep}</button>
+      {/if}
+    </div>
+  {/if}
 </div>
+
+{#if settings}
+  <Settings {customs} {onsaved} ontour={() => (tour = "start")} onclose={() => (settings = false)} />
+{/if}
+{#if tour}
+  <Tour offer={tour === "offer"} onclose={endTour} />
+{/if}
 
 <style>
   .showcase {
@@ -376,6 +445,7 @@
   }
   .actions {
     display: flex;
+    align-items: center;
     gap: 10px;
     margin-left: auto;
   }
@@ -411,6 +481,42 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  .changes {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+  }
+  select {
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid rgb(255 255 255 / 0.45);
+    border-radius: 18px;
+    background: #1a1d24;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .toast {
+    position: absolute;
+    right: 32px;
+    bottom: 24px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: min(760px, calc(100% - 64px));
+    padding: 14px 16px 14px 20px;
+    border: 1px solid #3a404c;
+    border-radius: 16px;
+    background: #12151b;
+    box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+    font-size: 14px;
+  }
+  .toast p {
+    margin-right: 6px;
+    overflow-wrap: anywhere;
   }
   .connect {
     display: grid;

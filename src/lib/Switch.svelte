@@ -1,8 +1,13 @@
 <script lang="ts">
-  let { checked = $bindable(), label }: { checked: boolean; label: string } = $props();
+  interface Props {
+    checked: boolean;
+    label: string;
+    disabled?: boolean;
+  }
+  let { checked = $bindable(), label, disabled }: Props = $props();
 </script>
 
-<label><input type="checkbox" role="switch" bind:checked />{label}</label>
+<label><input type="checkbox" role="switch" bind:checked {disabled} />{label}</label>
 
 <style>
   label {

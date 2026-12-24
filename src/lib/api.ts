@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { i18n, type Language } from "./i18n/index.svelte";
 
 export interface Game {
   app_id: number;
@@ -10,7 +11,8 @@ export interface Game {
 
 export interface AppError {
   kind: string;
-  message: string;
+  /** Précision technique, souvent vide. */
+  detail: string;
 }
 
 export interface StoreImages {
@@ -26,7 +28,9 @@ export interface Setup {
   accounts: { steam_id: string; name: string; most_recent: boolean }[];
 }
 
-export type Slot = "portrait" | "landscape" | "hero";
+/** Dans l'ordre des onglets. */
+export const SLOTS = ["portrait", "landscape", "hero"] as const;
+export type Slot = (typeof SLOTS)[number];
 
 export interface Filters {
   nsfw_only: boolean;
@@ -49,6 +53,10 @@ export const listImages = (appId: number, slot: Slot, filters: Filters, page: nu
 export const gamesWithImages = (appIds: number[], filters: Filters) =>
   invoke<number[]>("games_with_images", { appIds, filters });
 
+export const getPreferences = () =>
+  invoke<{ language: Language | null; keep_images: boolean }>("get_preferences");
+export const setLanguage = (language: Language) => invoke<void>("set_language", { language });
+
 export const getSetup = () => invoke<Setup>("get_setup");
 export const listGames = () => invoke<Game[]>("list_games");
 export const storeImages = (appIds: number[]) => invoke<StoreImages[]>("store_images", { appIds });
@@ -60,7 +68,6 @@ export const familyLogOut = () => invoke<void>("family_log_out");
 export interface CustomImage {
   app_id: number;
   slot: Slot;
-  path: string;
   modified: number;
   restorable: boolean;
 }
@@ -70,7 +77,16 @@ export interface Choice {
   url: string;
 }
 
-export const customImages = () => invoke<CustomImage[]>("custom_images");
+export interface Place {
+  app_id: number;
+  slot: Slot;
+}
+
+export const customImages = () => invoke<{ folder: string; images: CustomImage[] }>("custom_images");
+/** Renvoie les images que Steam avait perdues et que l'app vient de remettre. */
+export const keepImages = () => invoke<Place[]>("keep_images");
+export const setKeepImages = (keep: boolean) => invoke<void>("set_keep_images", { keep });
+export const takeOffImages = (places: Place[]) => invoke<void>("take_off_images", { places });
 export const applyImages = (appId: number, choices: Choice[]) =>
   invoke<void>("apply_images", { appId, choices });
 export const restoreImages = (appId: number) => invoke<void>("restore_images", { appId });
@@ -81,36 +97,15 @@ export const saveImages = (game: string, choices: Choice[]) =>
 export const saveSetup = (profile: string, steamKey: string, steamgriddbKey: string) =>
   invoke<Game[]>("save_setup", { profile, steamKey, steamgriddbKey });
 
-const messages: Record<string, string> = {
-  missing_key: "Ajoutez votre clé Steam pour continuer.",
-  invalid_key: "Steam a refusé cette clé. Vérifiez qu'elle est copiée en entier.",
-  missing_grid_key: "Ajoutez votre clé SteamGridDB dans les réglages pour voir les images.",
-  invalid_grid_key: "SteamGridDB a refusé cette clé. Vérifiez-la dans les réglages.",
-  invalid_steam_id: "Ce compte n'est pas reconnu. Collez l'adresse du profil ou son SteamID64.",
-  profile_not_found: "Aucun profil Steam ne porte ce nom.",
-  private_library:
-    "La liste des jeux de ce compte est privée. Utilisez la clé de ce même compte, ou rendez les détails de jeu publics dans Steam.",
-  login_required: "Connectez-vous à Steam pour voir les jeux de votre famille.",
-  family_refused: "Vous êtes connecté, mais Steam refuse de donner la liste de votre famille à l'app.",
-  wrong_account: "Vous vous êtes connecté avec un autre compte que celui des réglages.",
-  no_family: "Ce compte ne fait partie d'aucune famille Steam.",
-  steam_not_found: "Steam est introuvable sur cet ordinateur.",
-  account_not_on_computer:
-    "Ce compte Steam n'a jamais été utilisé sur cet ordinateur. Connectez-le d'abord dans Steam.",
-  unknown_image: "Cette image n'est pas utilisable. Choisissez-en une autre.",
-  rate_limited: "Trop de requêtes envoyées. Réessayez dans quelques minutes.",
-  timeout: "Le serveur met trop de temps à répondre. Réessayez dans un instant.",
-  bad_response: "Le serveur a envoyé une réponse inattendue. Réessayez dans un instant.",
-};
-
 export const errorKind = (error: unknown) =>
   error && typeof error === "object" && "kind" in error ? (error as AppError).kind : undefined;
 
 export function errorMessage(error: unknown): string {
-  if (error && typeof error === "object" && "kind" in error) {
-    const { kind, message } = error as AppError;
-    if (kind === "network") return `Connexion au serveur impossible (${message}).`;
-    return messages[kind] ?? `Erreur : ${message}`;
-  }
-  return `Erreur : ${String(error)}`;
+  const { t } = i18n;
+  if (!errorKind(error)) return t.unknownError(String(error));
+  const { kind, detail } = error as AppError;
+  if (kind === "network") return t.networkError(detail);
+  if (kind === "status") return t.serverError(detail);
+  if (kind === "storage") return t.storageError(detail);
+  return t.errors[kind] ?? t.unknownError(kind);
 }

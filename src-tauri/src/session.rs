@@ -7,9 +7,10 @@ use std::{
     sync::Mutex,
     time::{Duration, Instant},
 };
+use crate::settings::Settings;
 use steam_core::{
     family::{WebSession, SESSION_COOKIE, STORE_URL},
-    Error, Result,
+    Error, Language, Result,
 };
 use tauri::{
     webview::NewWindowResponse, AppHandle, Manager, Url, WebviewUrl, WebviewWindow,
@@ -63,8 +64,12 @@ fn is_steam(url: &Url) -> bool {
 fn open(app: &AppHandle, url: &str, visible: bool) -> Result<WebviewWindow> {
     let data = app.path().app_local_data_dir().map_err(window_error)?.join("steam-session");
     let url = WebviewUrl::External(url.parse().map_err(window_error)?);
+    let title = match Settings::language(app) {
+        Language::En => "Sign in to Steam (store.steampowered.com)",
+        Language::Fr => "Connexion à Steam (store.steampowered.com)",
+    };
     WebviewWindowBuilder::new(app, WINDOW, url)
-        .title("Connexion à Steam (store.steampowered.com)")
+        .title(title)
         .inner_size(980.0, 760.0)
         .center()
         .visible(visible)

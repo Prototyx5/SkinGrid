@@ -3,6 +3,7 @@
   import { fly } from "svelte/transition";
   import type { Game } from "./api";
   import Cover from "./Cover.svelte";
+  import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
 
   interface Props {
@@ -16,14 +17,28 @@
     /** Adresse de la jaquette personnalisée d'un jeu, s'il en a une. */
     customCover: (game: Game) => string | undefined;
     wide: boolean;
+    /** La petite liste, qui n'a pas la place des filtres, signale qu'il y en a un. */
+    filtered: boolean;
     onselect: (game: Game) => void;
     onresize: (wide: boolean) => void;
     /** Présent quand la famille est connectée. */
     onlogout?: () => void;
   }
-  let { title, games, empty, controls, selected, customCover, wide, onselect, onresize, onlogout }: Props = $props();
+  let {
+    title,
+    games,
+    empty,
+    controls,
+    selected,
+    customCover,
+    wide,
+    filtered,
+    onselect,
+    onresize,
+    onlogout,
+  }: Props = $props();
 
-  const count = new Intl.NumberFormat("fr-FR");
+  const t = $derived(i18n.t.library);
   const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240;
 
   /** Garde le jeu choisi visible quand la bibliothèque change de forme. */
@@ -38,14 +53,14 @@
 </script>
 
 {#if wide}
-  <section class="wide" aria-label={title} in:fly={{ x: -40, duration: motion }}>
+  <section class="wide" data-tour="library" aria-label={title} in:fly={{ x: -40, duration: motion }}>
     <div class="heading">
       <h2>{title}</h2>
-      <span role="status">{count.format(games.length)}</span>
+      <span role="status">{i18n.number(games.length)}</span>
       <div class="actions">
-        {#if onlogout}<button class="pill" onclick={onlogout}>Déconnecter</button>{/if}
+        {#if onlogout}<button class="pill" onclick={onlogout}>{t.logOut}</button>{/if}
         <button class="pill" aria-expanded="true" onclick={() => onresize(false)}>
-          <Icon name="shrink" />Réduire
+          <Icon name="shrink" />{t.collapse}
         </button>
       </div>
     </div>
@@ -68,9 +83,10 @@
     </div>
   </section>
 {:else}
-  <section class="strip" aria-label={title} in:fly={{ y: -16, duration: motion }}>
+  <section class="strip" data-tour="library" aria-label={title} in:fly={{ y: -16, duration: motion }}>
     <button class="grow" aria-expanded="false" onclick={() => onresize(true)}>
-      <Icon name="expand" />Agrandir
+      <Icon name="expand" />{t.expand}
+      {#if filtered}<small>{t.filtered}</small>{/if}
     </button>
     <div class="thumbs" {@attach showSelected} onwheel={wheel}>
       {#each games as game (game.app_id)}

@@ -4,47 +4,47 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    #[error("la clé Steam est absente")]
+    #[error("the Steam key is missing")]
     MissingKey,
-    #[error("Steam a refusé la clé")]
+    #[error("Steam rejected the key")]
     InvalidKey,
-    #[error("la clé SteamGridDB est absente")]
+    #[error("the SteamGridDB key is missing")]
     MissingGridKey,
-    #[error("SteamGridDB a refusé la clé")]
+    #[error("SteamGridDB rejected the key")]
     InvalidGridKey,
-    #[error("identifiant Steam non reconnu")]
+    #[error("unrecognised Steam ID")]
     InvalidSteamId,
-    #[error("profil Steam introuvable")]
+    #[error("Steam profile not found")]
     ProfileNotFound,
-    #[error("la liste des jeux de ce compte est privée")]
+    #[error("this account's game list is private")]
     PrivateLibrary,
-    #[error("la session Steam est fermée ou a expiré")]
+    #[error("the Steam session is closed or has expired")]
     LoginRequired,
-    #[error("connexion à Steam annulée")]
+    #[error("Steam sign-in cancelled")]
     LoginCancelled,
-    #[error("Steam refuse à cette session l'accès à la famille")]
+    #[error("Steam denies this session access to the family")]
     FamilyRefused,
-    #[error("la session Steam appartient à un autre compte")]
+    #[error("the Steam session belongs to another account")]
     WrongAccount,
-    #[error("ce compte ne fait partie d'aucune famille Steam")]
+    #[error("this account is not in a Steam family")]
     NoFamily,
-    #[error("Steam est introuvable sur cet ordinateur")]
+    #[error("Steam was not found on this computer")]
     SteamNotFound,
-    #[error("ce compte Steam n'a jamais été utilisé sur cet ordinateur")]
+    #[error("this Steam account was never used on this computer")]
     AccountNotOnComputer,
-    #[error("ce fichier n'est pas une image utilisable")]
+    #[error("this file is not a usable image")]
     UnknownImage,
-    #[error("trop de requêtes envoyées")]
+    #[error("too many requests")]
     RateLimited,
-    #[error("le serveur a répondu avec le code {0}")]
+    #[error("the server answered with code {0}")]
     Status(u16),
-    #[error("le serveur met trop de temps à répondre")]
+    #[error("the server took too long to answer")]
     Timeout,
-    #[error("réponse inattendue du serveur")]
+    #[error("unexpected server response")]
     BadResponse,
     #[error("{0}")]
     Network(String),
-    #[error("enregistrement impossible : {0}")]
+    #[error("could not save: {0}")]
     Storage(String),
 }
 
@@ -74,6 +74,15 @@ impl Error {
             Error::Storage(_) => "storage",
         }
     }
+
+    /// Précision propre à cette erreur, que l'interface ajoute à son texte.
+    fn detail(&self) -> String {
+        match self {
+            Error::Status(code) => code.to_string(),
+            Error::Network(cause) | Error::Storage(cause) => cause.clone(),
+            _ => String::new(),
+        }
+    }
 }
 
 impl From<reqwest::Error> for Error {
@@ -92,12 +101,12 @@ impl From<reqwest::Error> for Error {
     }
 }
 
-/// L'interface reçoit `{ kind, message }` et choisit son texte d'après `kind`.
+/// L'interface reçoit `{ kind, detail }` et choisit son texte d'après `kind`.
 impl Serialize for Error {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         let mut state = serializer.serialize_struct("Error", 2)?;
         state.serialize_field("kind", self.kind())?;
-        state.serialize_field("message", &self.to_string())?;
+        state.serialize_field("detail", &self.detail())?;
         state.end()
     }
 }

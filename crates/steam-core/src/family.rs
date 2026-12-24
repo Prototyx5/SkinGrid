@@ -101,7 +101,7 @@ pub async fn shared_games(api: &SteamApi, steam_id: &str) -> Result<Vec<FamilyGa
                 ("include_own", "true"),
                 ("include_excluded", "false"),
                 ("include_free", "false"),
-                ("language", "french"),
+                ("language", api.language.steam_name()),
             ],
         )
         .await?;

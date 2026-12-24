@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import type { GridImage } from "./api";
+  import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
 
   interface Props {
@@ -12,6 +13,7 @@
   }
   let { images, start, chosenId, onchoose, onclose }: Props = $props();
 
+  const t = $derived(i18n.t.viewer);
   let dialog: HTMLDialogElement;
   let index = $state(untrack(() => start));
   let status = $state<"loading" | "ready" | "failed">("loading");
@@ -38,39 +40,39 @@
   {onclose}
   onkeydown={keydown}
   onclick={(event) => event.target === event.currentTarget && dialog.close()}
-  aria-label="Image en grand"
+  aria-label={t.title}
 >
   <div class="stage">
     {#key image.id}
       <img
         class={{ ready: status === "ready" }}
         src={image.url}
-        alt="Image {index + 1} sur {images.length}"
+        alt={t.position(index + 1, images.length)}
         onload={() => (status = "ready")}
         onerror={() => (status = "failed")}
       />
     {/key}
-    {#if status === "loading"}<p role="status">Chargement…</p>{/if}
-    {#if status === "failed"}<p role="alert">Cette image ne se charge pas.</p>{/if}
+    {#if status === "loading"}<p role="status">{t.loading}</p>{/if}
+    {#if status === "failed"}<p role="alert">{t.failed}</p>{/if}
   </div>
   <div class="bar">
-    <button class="pill" disabled={index === 0} onclick={() => move(-1)} aria-label="Image précédente">
+    <button class="pill" disabled={index === 0} onclick={() => move(-1)} aria-label={t.previous}>
       <Icon name="previous" />
     </button>
-    <button class="pill" disabled={index === images.length - 1} onclick={() => move(1)} aria-label="Image suivante">
+    <button class="pill" disabled={index === images.length - 1} onclick={() => move(1)} aria-label={t.next}>
       <Icon name="next" />
     </button>
     <p>
-      {index + 1} / {images.length}{#if image.width}, {image.width} × {image.height}{/if}{#if image.author?.name}, par {image.author.name}{/if}
+      {index + 1} / {images.length}{#if image.width}, {image.width} × {image.height}{/if}{#if image.author?.name}{t.author(image.author.name)}{/if}
     </p>
     <button
       class="pill primary"
       onclick={() => {
         if (image.id !== chosenId) onchoose(image);
         dialog.close();
-      }}><Icon name="check" />{image.id === chosenId ? "Déjà choisie" : "Choisir cette image"}</button
+      }}><Icon name="check" />{image.id === chosenId ? t.chosen : t.choose}</button
     >
-    <button class="pill" onclick={() => dialog.close()}>Fermer</button>
+    <button class="pill" onclick={() => dialog.close()}>{i18n.t.close}</button>
   </div>
 </dialog>
 

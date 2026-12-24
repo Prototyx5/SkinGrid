@@ -1,12 +1,16 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { errorMessage, getSetup, listGames, type Game, type Setup } from "./lib/api";
-  import SetupForm from "./lib/SetupForm.svelte";
+  import { errorMessage, getPreferences, getSetup, listGames, setLanguage, type Game, type Setup } from "./lib/api";
+  import { i18n, type Language } from "./lib/i18n/index.svelte";
+  import LanguageChoice from "./lib/LanguageChoice.svelte";
+  import SetupScreen from "./lib/SetupScreen.svelte";
   import Showcase from "./lib/Showcase.svelte";
 
   let setup = $state<Setup>();
   let games = $state.raw<Game[]>();
-  let editing = $state(false);
+  /** Change quand le compte ou les clés changent : la vitrine repart alors de zéro. */
+  let connection = $state(0);
+  let asking = $state<"language" | "connection">();
   let loading = $state(true);
   let error = $state("");
 
@@ -16,7 +20,7 @@
     try {
       setup = await getSetup();
       if (setup.steam_id && setup.has_steam_key) games = await listGames();
-      else editing = true;
+      else asking = "connection";
     } catch (e) {
       error = errorMessage(e);
     } finally {
@@ -24,10 +28,28 @@
     }
   }
 
-  async function openSettings() {
+  async function start() {
+    const { language } = await getPreferences();
+    if (!language) {
+      asking = "language";
+      return;
+    }
+    i18n.language = language;
+    await load();
+  }
+
+  async function chooseLanguage(language: Language) {
+    i18n.language = language;
+    asking = undefined;
+    // Si l'enregistrement échoue, la question reviendra au prochain lancement.
+    await setLanguage(language).catch(console.error);
+    await load();
+  }
+
+  async function connect() {
     try {
       setup = await getSetup();
-      editing = true;
+      asking = "connection";
     } catch (e) {
       error = errorMessage(e);
     }
@@ -36,25 +58,30 @@
   function saved(result: Game[]) {
     games = result;
     error = "";
-    editing = false;
+    asking = undefined;
+    connection++;
   }
 
-  onMount(load);
+  onMount(start);
 </script>
 
-{#if editing && setup}
-  <SetupForm {setup} onsaved={saved} oncancel={games ? () => (editing = false) : undefined} />
+{#if asking === "language"}
+  <LanguageChoice onchoose={chooseLanguage} />
+{:else if asking === "connection" && setup}
+  <SetupScreen {setup} onsaved={saved} />
 {:else if games}
-  <Showcase {games} {loading} {error} onrefresh={load} onsettings={openSettings} />
+  {#key connection}
+    <Showcase {games} {loading} {error} onrefresh={load} onsaved={saved} />
+  {/key}
 {:else}
   <main class="center">
     {#if loading}
-      <p role="status">Chargement de votre bibliothèque…</p>
+      <p role="status">{i18n.t.loadingLibrary}</p>
     {:else}
       <p role="alert">{error}</p>
       <div class="row">
-        <button class="pill primary" onclick={load}>Réessayer</button>
-        <button class="pill" onclick={openSettings}>Réglages</button>
+        <button class="pill primary" onclick={load}>{i18n.t.retry}</button>
+        <button class="pill" onclick={connect}>{i18n.t.preferences.connection}</button>
       </div>
     {/if}
   </main>

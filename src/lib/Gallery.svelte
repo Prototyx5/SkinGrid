@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import type { Filters, Game, GridImage, Slot } from "./api";
+  import { SLOTS, type Filters, type Game, type GridImage, type Slot } from "./api";
+  import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import Lightbox from "./Lightbox.svelte";
   import { isVideo } from "./media";
@@ -13,20 +14,26 @@
     filters: Filters;
     /** Image choisie pour chaque emplacement de ce jeu. */
     chosen: Partial<Record<Slot, GridImage>>;
+    /** Adresse de l'image personnalisée que Steam utilise déjà. */
+    current: (slot: Slot) => string | undefined;
     onchoose: (slot: Slot, image: GridImage | undefined) => void;
     onsettings: () => void;
   }
-  let { game, filters = $bindable(), chosen, onchoose, onsettings }: Props = $props();
+  let { game, filters = $bindable(), chosen, current, onchoose, onsettings }: Props = $props();
 
-  // L'ordre est celui des onglets et celui dans lequel on cherche le premier qui a des images.
+  const t = $derived(i18n.t.images);
+  const shapes = {
+    portrait: { ratio: "2 / 3", tile: "130px" },
+    landscape: { ratio: "460 / 215", tile: "220px" },
+    hero: { ratio: "1920 / 620", tile: "300px" },
+  };
+  // L'ordre des onglets est aussi celui dans lequel on cherche le premier qui a des images.
   // Le composant est recréé à chaque jeu ouvert : `game` ne change pas ici.
-  const slots = (
-    [
-      { id: "portrait", label: "Grid", ratio: "2 / 3", tile: "130px" },
-      { id: "landscape", label: "Grid horizontale", ratio: "460 / 215", tile: "220px" },
-      { id: "hero", label: "Hero", ratio: "1920 / 620", tile: "300px" },
-    ] as const
-  ).map((slot) => ({ ...slot, list: new SlotImages(untrack(() => game.app_id), slot.id) }));
+  const slots = SLOTS.map((id) => ({
+    id,
+    ...shapes[id],
+    list: new SlotImages(untrack(() => game.app_id), id),
+  }));
 
   let zoomed = $state<number>();
   /** Onglet demandé par la personne. Il cède la place s'il est vide. */
@@ -35,6 +42,7 @@
     wanted && !wanted.list.empty ? wanted : (slots.find(({ list }) => !list.empty) ?? slots[0]),
   );
   const list = $derived(slot.list);
+  const inSteam = $derived(current(slot.id));
 
   /** Un second clic sur l'image choisie revient à l'image d'origine. */
   const choose = (image: GridImage) =>
@@ -47,35 +55,57 @@
 </script>
 
 <div class="bar">
-  <div class="tabs slots" role="group" aria-label="Type d'image">
+  <div class="tabs slots" role="group" aria-label={t.types} data-tour="slots">
     {#each slots as option (option.id)}
       <button
         aria-pressed={slot.id === option.id}
         disabled={option.list.empty}
-        title={option.list.empty ? "Aucune image avec ces filtres" : undefined}
-        onclick={() => (wanted = option)}>{option.label}</button
+        title={option.list.empty ? t.none : undefined}
+        onclick={() => (wanted = option)}>{i18n.t.slots[option.id]}</button
       >
     {/each}
   </div>
-  <Switch bind:checked={filters.nsfw_only} label="NSFW uniquement" />
-  <Switch bind:checked={filters.animated} label="Images animées" />
+  <div class="filters" data-tour="filters">
+    <Switch bind:checked={filters.nsfw_only} label={t.nsfwOnly} />
+    <Switch bind:checked={filters.animated} label={t.animated} />
+  </div>
 </div>
 
-<section class="results" style:--tile={slot.tile} aria-label="Images proposées" aria-busy={list.loading}>
+<section
+  class="results"
+  style:--tile={slot.tile}
+  aria-label={t.list}
+  aria-busy={list.loading}
+  data-tour="results"
+>
+  {#if inSteam}
+    <div class="tile" style:aspect-ratio={slot.ratio}>
+      <button
+        class="pick"
+        aria-pressed={!chosen[slot.id]}
+        aria-label={t.keepCurrent}
+        title={t.keepCurrent}
+        onclick={() => onchoose(slot.id, undefined)}
+      >
+        <Media src={inSteam} />
+      </button>
+      <span>{t.current}</span>
+    </div>
+  {/if}
   {#each list.images as image, index (image.id)}
     <div class="tile" style:aspect-ratio={slot.ratio}>
       <button
         class="pick"
         aria-pressed={image.id === chosen[slot.id]?.id}
-        aria-label="Image {index + 1}{image.author?.name ? `, par ${image.author.name}` : ''}"
-        title={image.author?.name ? `Par ${image.author.name}, ${image.width} × ${image.height}` : undefined}
+        aria-label={t.image(index + 1, image.author?.name)}
+        title={image.author?.name ? t.by(image.author.name, `${image.width} × ${image.height}`) : undefined}
         onclick={() => choose(image)}
         ondblclick={() => (zoomed = index)}
       >
         <Media src={image.thumb} />
       </button>
-      {#if isVideo(image.thumb)}<span>Animée</span>{/if}
-      <button class="zoom" aria-label="Agrandir l'image {index + 1}" title="Agrandir" onclick={() => (zoomed = index)}>
+      {#if isVideo(image.thumb)}<span>{t.isAnimated}</span>{/if}
+      <button class="zoom" aria-label={t.enlargeImage(index + 1)} title={t.enlarge} onclick={() => (zoomed = index)}>
         <Icon name="zoom" />
       </button>
     </div>
@@ -84,15 +114,15 @@
     {#if list.error}
       <p role="alert">{list.error}</p>
       <div class="row">
-        <button class="pill" onclick={() => list.more()}>Réessayer</button>
-        <button class="pill" onclick={onsettings}>Réglages</button>
+        <button class="pill" onclick={() => list.more()}>{i18n.t.retry}</button>
+        <button class="pill" onclick={onsettings}>{i18n.t.settings}</button>
       </div>
     {:else if list.loading}
-      <p role="status">Chargement des images…</p>
+      <p role="status">{t.loading}</p>
     {:else if list.empty}
-      <p role="status">SteamGridDB n'a aucune image pour ce jeu avec ces filtres.</p>
+      <p role="status">{t.empty}</p>
     {:else if list.hasMore}
-      <button class="pill" onclick={() => list.more()}>Afficher plus d'images</button>
+      <button class="pill" onclick={() => list.more()}>{t.more}</button>
     {/if}
   </div>
 </section>
@@ -110,6 +140,10 @@
 <style>
   .slots {
     margin-right: auto;
+  }
+  .filters {
+    display: flex;
+    gap: 20px;
   }
   .bar {
     display: flex;

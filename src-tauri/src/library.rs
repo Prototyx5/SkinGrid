@@ -1,16 +1,33 @@
-//! Commandes qui écrivent les images : dans Steam ou dans un dossier.
+//! Commandes qui lisent et écrivent les images : dans Steam ou dans un dossier.
 
 use crate::settings::Settings;
-use serde::Deserialize;
-use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
+use std::{
+    path::PathBuf,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
 use steam_core::{
     accounts,
     artwork::{Artwork, CustomImage, SteamLibrary},
     steamgriddb::Slot,
-    Error, Result,
+    Error, Language, Result,
 };
-use tauri::{AppHandle, Manager};
+use tauri::{
+    http::{header::CONTENT_TYPE, Response, StatusCode},
+    AppHandle, Manager,
+};
 use tauri_plugin_dialog::DialogExt;
+
+/// Adresse sous laquelle l'interface affiche les images personnalisées.
+pub const SCHEME: &str = "steam-image";
+
+/// Une seule opération à la fois touche aux fichiers : sinon, une image en cours de
+/// remplacement passerait pour une image perdue.
+static FILES: Mutex<()> = Mutex::new(());
+
+fn files() -> MutexGuard<'static, ()> {
+    FILES.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Image choisie dans l'interface pour un emplacement.
 #[derive(Deserialize)]
@@ -29,6 +46,19 @@ impl Choice {
     }
 }
 
+/// Emplacement d'un jeu.
+#[derive(Serialize, Deserialize)]
+pub struct Place {
+    app_id: u32,
+    slot: Slot,
+}
+
+#[derive(Serialize)]
+pub struct CustomImages {
+    folder: PathBuf,
+    images: Vec<CustomImage>,
+}
+
 fn storage(error: impl ToString) -> Error {
     Error::Storage(error.to_string())
 }
@@ -36,11 +66,7 @@ fn storage(error: impl ToString) -> Error {
 fn library(app: &AppHandle) -> Result<SteamLibrary> {
     let steam = accounts::steam_path().ok_or(Error::SteamNotFound)?;
     let steam_id = Settings::load(app).steam_id.ok_or(Error::InvalidSteamId)?;
-    let backups = app.path().app_data_dir().map_err(storage)?.join("backups");
-    let library = SteamLibrary::open(&steam, &steam_id, &backups)?;
-    // Autorise l'interface à afficher les images de ce dossier, et de lui seul.
-    app.asset_protocol_scope().allow_directory(library.folder(), false).map_err(storage)?;
-    Ok(library)
+    SteamLibrary::open(&steam, &steam_id, &app.path().app_data_dir().map_err(storage)?)
 }
 
 /// Télécharge toutes les images avant d'en utiliser une, pour ne rien faire à moitié.
@@ -52,26 +78,87 @@ async fn download_all(choices: Vec<Choice>) -> Result<Vec<(Slot, Artwork)>> {
     Ok(artworks)
 }
 
+/// Répond à une adresse de la forme `/620/hero`.
+pub fn serve(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
+    let image = || {
+        let (app_id, slot) = path.trim_start_matches('/').split_once('/')?;
+        let slot = match slot {
+            "portrait" => Slot::Portrait,
+            "landscape" => Slot::Landscape,
+            "hero" => Slot::Hero,
+            _ => return None,
+        };
+        library(app).ok()?.read(app_id.parse().ok()?, slot)
+    };
+    let mut response = Response::default();
+    match image() {
+        Some((bytes, mime)) => {
+            response.headers_mut().insert(CONTENT_TYPE, mime.parse().expect("type connu"));
+            *response.body_mut() = bytes;
+        }
+        None => *response.status_mut() = StatusCode::NOT_FOUND,
+    }
+    response
+}
+
 #[tauri::command(async)]
-pub fn custom_images(app: AppHandle) -> Result<Vec<CustomImage>> {
-    Ok(library(&app)?.custom_images())
+pub fn custom_images(app: AppHandle) -> Result<CustomImages> {
+    let library = library(&app)?;
+    let _files = files();
+    Ok(CustomImages { folder: library.folder().to_owned(), images: library.custom_images() })
+}
+
+/// Si la personne l'a demandé, garde une copie des images et remet celles que Steam a perdues.
+#[tauri::command(async)]
+pub fn keep_images(app: AppHandle) -> Result<Vec<Place>> {
+    if !Settings::load(&app).keep_images {
+        return Ok(Vec::new());
+    }
+    let library = library(&app)?;
+    let _files = files();
+    let put_back = library.keep()?;
+    Ok(put_back.into_iter().map(|(app_id, slot)| Place { app_id, slot }).collect())
+}
+
+#[tauri::command(async)]
+pub fn set_keep_images(app: AppHandle, keep: bool) -> Result<()> {
+    let library = library(&app)?;
+    let _files = files();
+    if keep {
+        library.keep()?;
+    }
+    let mut settings = Settings::load(&app);
+    settings.keep_images = keep;
+    settings.save(&app)?;
+    // D'anciennes copies reviendraient par surprise si la personne réactivait l'option.
+    if keep { Ok(()) } else { library.forget_all() }
+}
+
+/// Retire de Steam des images que l'app vient d'y remettre.
+#[tauri::command(async)]
+pub fn take_off_images(app: AppHandle, places: Vec<Place>) -> Result<()> {
+    let library = library(&app)?;
+    let _files = files();
+    places.iter().try_for_each(|place| library.take_off(place.app_id, place.slot))
 }
 
 #[tauri::command]
 pub async fn apply_images(app: AppHandle, app_id: u32, choices: Vec<Choice>) -> Result<()> {
     let library = library(&app)?;
-    for (slot, artwork) in download_all(choices).await? {
-        library.apply(app_id, slot, &artwork)?;
-    }
-    Ok(())
+    let artworks = download_all(choices).await?;
+    let _files = files();
+    artworks.iter().try_for_each(|(slot, artwork)| library.apply(app_id, *slot, artwork))
 }
 
 /// Remet les images que l'app avait remplacées pour ce jeu.
 #[tauri::command(async)]
 pub fn restore_images(app: AppHandle, app_id: u32) -> Result<()> {
     let library = library(&app)?;
+    let _files = files();
     for slot in [Slot::Portrait, Slot::Landscape, Slot::Hero] {
-        library.restore(app_id, slot)?;
+        if library.restore(app_id, slot)? {
+            library.forget(app_id, slot)?;
+        }
     }
     Ok(())
 }
@@ -83,21 +170,35 @@ pub async fn save_images(
     game: String,
     choices: Vec<Choice>,
 ) -> Result<Option<PathBuf>> {
-    let Some(folder) = pick_folder(&app)? else {
+    let language = Settings::language(&app);
+    let Some(folder) = pick_folder(&app, language)? else {
         return Ok(None);
     };
     for (slot, artwork) in download_all(choices).await? {
-        artwork.save_to(&folder, &game, slot)?;
+        artwork.save_to(&folder, &game, label(slot, language))?;
     }
     Ok(Some(folder))
 }
 
-fn pick_folder(app: &AppHandle) -> Result<Option<PathBuf>> {
+fn label(slot: Slot, language: Language) -> &'static str {
+    match (slot, language) {
+        (Slot::Portrait, _) => "grid",
+        (Slot::Landscape, Language::En) => "horizontal grid",
+        (Slot::Landscape, Language::Fr) => "grid horizontale",
+        (Slot::Hero, _) => "hero",
+    }
+}
+
+fn pick_folder(app: &AppHandle, language: Language) -> Result<Option<PathBuf>> {
     #[cfg(debug_assertions)]
     if let Some(folder) = std::env::var_os("STEAM_GRID_SAVE_DIR") {
         return Ok(Some(folder.into()));
     }
-    let mut dialog = app.dialog().file().set_title("Choisir où enregistrer les images");
+    let title = match language {
+        Language::En => "Choose where to save the images",
+        Language::Fr => "Choisir où enregistrer les images",
+    };
+    let mut dialog = app.dialog().file().set_title(title);
     if let Ok(folder) = app.path().download_dir() {
         dialog = dialog.set_directory(folder);
     }

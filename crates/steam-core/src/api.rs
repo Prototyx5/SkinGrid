@@ -1,6 +1,6 @@
 //! Appels à l'API web de Steam.
 
-use crate::{http, Error, Result};
+use crate::{http, Error, Language, Result};
 use reqwest::{Client, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
@@ -111,6 +111,7 @@ pub struct SteamApi {
     base_url: String,
     /// Nom du paramètre d'accès, et sa valeur.
     access: (&'static str, String),
+    pub(crate) language: Language,
 }
 
 impl SteamApi {
@@ -131,7 +132,13 @@ impl SteamApi {
             client: http::client()?,
             base_url: base_url.trim_end_matches('/').to_owned(),
             access,
+            language: Language::default(),
         })
+    }
+
+    /// Langue des noms et des images renvoyés par Steam.
+    pub fn with_language(self, language: Language) -> Self {
+        Self { language, ..self }
     }
 
     pub(crate) async fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
@@ -198,7 +205,7 @@ impl SteamApi {
         let ids: Vec<_> = app_ids.iter().map(|id| json!({ "appid": id })).collect();
         let input = json!({
             "ids": ids,
-            "context": { "language": "french", "country_code": "FR" },
+            "context": { "language": self.language.steam_name(), "country_code": "FR" },
             "data_request": { "include_assets": true },
         });
         let items: StoreItems = self
