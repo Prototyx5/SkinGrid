@@ -8,6 +8,8 @@
     previous: "M15 5l-7 7 7 7",
     next: "M9 5l7 7-7 7",
     undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
+    small: "M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z",
+    large: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     download: "M12 4v11M7 11l5 5 5-5M5 20h14",
   };
   let { name }: { name: keyof typeof paths } = $props();

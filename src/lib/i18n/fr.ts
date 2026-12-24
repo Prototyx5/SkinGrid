@@ -26,6 +26,7 @@ export const fr: typeof en = {
     expand: "Agrandir",
     logOut: "Déconnecter",
     filtered: "Filtré",
+    resize: "Faites glisser pour changer la largeur de la liste. Double-cliquez pour la rétablir.",
     onlyCovered: "Avec images SteamGridDB",
     toCheck: (count) => `Encore ${count} à vérifier…`,
     changes: "Afficher",
@@ -65,6 +66,9 @@ export const fr: typeof en = {
     nsfwOnly: "NSFW uniquement",
     animated: "Images animées",
     list: "Images proposées",
+    size: "Taille des images",
+    small: "Petites images",
+    large: "Grandes images",
     current: "Dans Steam",
     keepCurrent: "Garder l'image actuellement dans Steam",
     image: (number, author) => `Image ${number}${author ? `, par ${author}` : ""}`,
@@ -125,6 +129,17 @@ export const fr: typeof en = {
     remove: "Retirer de Steam",
     keep: "Garder",
     failed: (reason) => `L'app n'a pas pu garder une copie de vos images. ${reason}`,
+  },
+
+  update: {
+    title: "Version",
+    available: (version) => `La version ${version} est disponible.`,
+    download: "Voir la nouvelle version",
+    later: "Plus tard",
+    check: "Chercher une mise à jour",
+    checking: "Recherche…",
+    latest: "Vous avez la dernière version.",
+    help: "Téléchargez le nouveau SkinGrid.exe et utilisez-le à la place de l'ancien. Vos réglages et vos clés sont conservés.",
   },
 
   tour: {

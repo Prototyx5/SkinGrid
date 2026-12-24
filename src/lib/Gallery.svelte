@@ -6,6 +6,7 @@
   import Lightbox from "./Lightbox.svelte";
   import { isVideo } from "./media";
   import Media from "./Media.svelte";
+  import { readFlag, writeFlag } from "./preferences";
   import { SlotImages } from "./slot-images.svelte";
   import Switch from "./Switch.svelte";
 
@@ -23,9 +24,9 @@
 
   const t = $derived(i18n.t.images);
   const shapes = {
-    portrait: { ratio: "2 / 3", tile: "130px" },
-    landscape: { ratio: "460 / 215", tile: "220px" },
-    hero: { ratio: "1920 / 620", tile: "300px" },
+    portrait: { ratio: "2 / 3", small: "130px", large: "190px" },
+    landscape: { ratio: "460 / 215", small: "220px", large: "340px" },
+    hero: { ratio: "1920 / 620", small: "300px", large: "460px" },
   };
   // L'ordre des onglets est aussi celui dans lequel on cherche le premier qui a des images.
   // Le composant est recréé à chaque jeu ouvert : `game` ne change pas ici.
@@ -34,6 +35,12 @@
     ...shapes[id],
     list: new SlotImages(untrack(() => game.app_id), id),
   }));
+
+  let large = $state(readFlag("large_images", false));
+  function resize(value: boolean) {
+    large = value;
+    writeFlag("large_images", value);
+  }
 
   let zoomed = $state<number>();
   /** Onglet demandé par la personne. Il cède la place s'il est vide. */
@@ -65,6 +72,14 @@
       >
     {/each}
   </div>
+  <div class="tabs sizes" role="group" aria-label={t.size}>
+    <button aria-pressed={!large} aria-label={t.small} title={t.small} onclick={() => resize(false)}>
+      <Icon name="small" />
+    </button>
+    <button aria-pressed={large} aria-label={t.large} title={t.large} onclick={() => resize(true)}>
+      <Icon name="large" />
+    </button>
+  </div>
   <div class="filters" data-tour="filters">
     <Switch bind:checked={filters.nsfw_only} label={t.nsfwOnly} />
     <Switch bind:checked={filters.animated} label={t.animated} />
@@ -73,7 +88,7 @@
 
 <section
   class="results"
-  style:--tile={slot.tile}
+  style:--tile={large ? slot.large : slot.small}
   aria-label={t.list}
   aria-busy={list.loading}
   data-tour="results"
@@ -138,11 +153,15 @@
 {/if}
 
 <style>
-  .slots {
-    margin-right: auto;
+  .sizes button {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    padding: 0;
   }
   .filters {
     display: flex;
+    margin-left: auto;
     gap: 20px;
   }
   .bar {
@@ -157,7 +176,7 @@
     min-height: 0;
     overflow-y: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile), 100%), 1fr));
     /* Chaque ligne garde la hauteur des images, même quand il y en a trop pour l'écran. */
     grid-auto-rows: max-content;
     align-content: start;

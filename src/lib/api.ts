@@ -57,6 +57,16 @@ export const getPreferences = () =>
   invoke<{ language: Language | null; keep_images: boolean }>("get_preferences");
 export const setLanguage = (language: Language) => invoke<void>("set_language", { language });
 
+export interface Update {
+  version: string;
+  url: string;
+}
+
+/** Renvoie la nouvelle version de l'app, ou `null` si celle-ci est à jour. */
+export const checkUpdate = () => invoke<Update | null>("check_update");
+/** Ouvre la page de la version dans le navigateur. */
+export const openUpdate = (url: string) => invoke<void>("open_update", { url });
+
 export const getSetup = () => invoke<Setup>("get_setup");
 export const listGames = () => invoke<Game[]>("list_games");
 export const storeImages = (appIds: number[]) => invoke<StoreImages[]>("store_images", { appIds });

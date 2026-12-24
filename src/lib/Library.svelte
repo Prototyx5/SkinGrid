@@ -116,6 +116,7 @@
   }
   .heading {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 12px;
     padding: 18px 32px 8px 0;

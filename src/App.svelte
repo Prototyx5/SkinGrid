@@ -5,6 +5,7 @@
   import LanguageChoice from "./lib/LanguageChoice.svelte";
   import SetupScreen from "./lib/SetupScreen.svelte";
   import Showcase from "./lib/Showcase.svelte";
+  import { updates } from "./lib/updates.svelte";
 
   let setup = $state<Setup>();
   let games = $state.raw<Game[]>();
@@ -29,6 +30,8 @@
   }
 
   async function start() {
+    // Sans attendre la réponse : un échec ne se voit que dans les réglages.
+    updates.check();
     const { language } = await getPreferences();
     if (!language) {
       asking = "language";

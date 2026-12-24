@@ -11,6 +11,7 @@ pub mod secrets;
 pub mod steamgriddb;
 #[cfg(test)]
 mod test_server;
+pub mod update;
 pub mod vdf;
 
 pub use error::{Error, Result};

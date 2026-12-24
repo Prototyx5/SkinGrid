@@ -25,6 +25,7 @@ export const en = {
     expand: "Expand",
     logOut: "Sign out",
     filtered: "Filtered",
+    resize: "Drag to resize the list. Double-click to reset it.",
     onlyCovered: "With SteamGridDB images",
     toCheck: (count: string) => `${count} left to check…`,
     changes: "Show",
@@ -64,6 +65,9 @@ export const en = {
     nsfwOnly: "NSFW only",
     animated: "Animated images",
     list: "Available images",
+    size: "Image size",
+    small: "Small images",
+    large: "Large images",
     current: "In Steam now",
     keepCurrent: "Keep the image that is in Steam now",
     image: (number: number, author?: string | null) => `Image ${number}${author ? `, by ${author}` : ""}`,
@@ -124,6 +128,17 @@ export const en = {
     remove: "Remove from Steam",
     keep: "Keep",
     failed: (reason: string) => `The app couldn't keep a copy of your images. ${reason}`,
+  },
+
+  update: {
+    title: "Version",
+    available: (version: string) => `Version ${version} is available.`,
+    download: "See the new version",
+    later: "Later",
+    check: "Check for updates",
+    checking: "Checking…",
+    latest: "You have the latest version.",
+    help: "Download the new SkinGrid.exe and use it instead of the old one. Your settings and keys are kept.",
   },
 
   tour: {

@@ -9,6 +9,7 @@ A Windows app to choose the images of your Steam library, with artwork from [Ste
 - Applies images directly in Steam, or downloads them. The previous image can be restored.
 - Recognizes custom images set by other tools, and can put your images back if Steam loses them.
 - Finds the games you haven't customized yet.
+- Tells you when a new version is available.
 - Available in English and French.
 
 ## Getting started
@@ -48,6 +49,7 @@ In development builds, these variables replace the real services with fake ones:
 
 - `STEAM_GRID_API_URL`, `STEAM_GRID_IMAGES_URL`, `STEAM_GRID_STORE_URL`: Steam API, SteamGridDB and Steam store.
 - `STEAM_GRID_STEAM_DIR` (outside Windows): Steam folder.
+- `STEAM_GRID_UPDATE_URL`: address of the latest release, as returned by GitHub.
 - `STEAM_GRID_SAVE_DIR`: download folder, without the folder picker.
 
 To build from Linux, install `mingw-w64` and the Rust target `x86_64-pc-windows-gnu`, then add `-- --target x86_64-pc-windows-gnu` to the build command. `WebView2Loader.dll` must then stay next to `SkinGrid.exe`.

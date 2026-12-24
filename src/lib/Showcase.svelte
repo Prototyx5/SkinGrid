@@ -4,6 +4,7 @@
   import {
     applyImages,
     errorMessage,
+    openUpdate,
     restoreImages,
     saveImages,
     SLOTS,
@@ -12,6 +13,7 @@
     type Game,
     type GridImage,
     type Slot,
+    type Update,
   } from "./api";
   import Brand from "./Brand.svelte";
   import Cover from "./Cover.svelte";
@@ -24,13 +26,15 @@
   import Icon from "./Icon.svelte";
   import Library from "./Library.svelte";
   import Media from "./Media.svelte";
-  import { readChoice, readFlag, writeChoice, writeFlag } from "./preferences";
+  import { readChoice, readFlag, readNumber, writeChoice, writeFlag, writeNumber } from "./preferences";
   import { normalize } from "./search";
   import Settings from "./Settings.svelte";
   import { heroSources } from "./steam-images";
+  import Splitter from "./Splitter.svelte";
   import SteamImage from "./SteamImage.svelte";
   import Switch from "./Switch.svelte";
   import Tour from "./Tour.svelte";
+  import { updates } from "./updates.svelte";
 
   interface Props {
     games: Game[];
@@ -56,6 +60,25 @@
   /** Change à chaque clic sur un jeu, même déjà affiché : ses images repartent du premier onglet. */
   let visit = $state(0);
   let wide = $state(readFlag("wide_library", true));
+
+  const LIBRARY_MIN = 340;
+  /** Largeur laissée à la partie de droite. */
+  const MAIN_MIN = 560;
+  let windowWidth = $state(innerWidth);
+  /** Largeur choisie pour la liste des jeux. Sans choix, elle suit la fenêtre. */
+  let chosenWidth = $state(readNumber("library_width"));
+  const libraryMax = $derived(Math.max(LIBRARY_MIN, windowWidth - MAIN_MIN));
+  const libraryWidth = $derived(
+    Math.round(
+      Math.max(LIBRARY_MIN, Math.min(chosenWidth ?? Math.max(340, Math.min(windowWidth * 0.384, 552)), libraryMax)),
+    ),
+  );
+
+  function resizeLibrary(value?: number) {
+    chosenWidth = value;
+    writeNumber("library_width", value);
+  }
+
   let choices = $state.raw<Record<number, Partial<Record<Slot, GridImage>>>>({});
 
   let filters = $state<Filters>({
@@ -203,7 +226,9 @@
   }
 </script>
 
-<div class={["showcase", { wide }]}>
+<svelte:window bind:innerWidth={windowWidth} />
+
+<div class={["showcase", { wide }]} style:--library="{libraryWidth}px">
   <div class="backdrop" aria-hidden="true">
     {#if selected}
       {#key `${selected.app_id} ${chosen.hero?.url ?? customHero}`}
@@ -289,6 +314,18 @@
       {/if}
     {/snippet}
   </Library>
+  {#if wide}
+    <div class="splitter">
+      <Splitter
+        label={t.library.resize}
+        width={libraryWidth}
+        min={LIBRARY_MIN}
+        max={libraryMax}
+        onresize={resizeLibrary}
+        onreset={() => resizeLibrary()}
+      />
+    </div>
+  {/if}
 
   {#if selected}
     <main>
@@ -335,19 +372,35 @@
     </main>
   {/if}
 
-  {#if customs.putBack.length || customs.keepError}
-    <div class="toast">
-      {#if customs.keepError}
+  <div class="toasts">
+    {#if customs.keepError}
+      <div class="toast">
         <p role="alert">{t.putBack.failed(customs.keepError)}</p>
         <button class="pill" onclick={() => (customs.keepError = "")}>{t.close}</button>
-      {:else}
+      </div>
+    {/if}
+    {#if customs.putBack.length}
+      <div class="toast">
         <p role="status">{t.putBack.message(customs.putBack.length, putBackGames)}</p>
         <button class="pill" onclick={() => customs.takeOff()}>{t.putBack.remove}</button>
         <button class="pill primary" onclick={() => (customs.putBack = [])}>{t.putBack.keep}</button>
-      {/if}
-    </div>
-  {/if}
+      </div>
+    {/if}
+    {#if updates.available && !updates.dismissed}
+      {@render update(updates.available)}
+    {/if}
+  </div>
 </div>
+
+{#snippet update({ version, url }: Update)}
+  <div class="toast">
+    <p role="status">{t.update.available(version)}</p>
+    <button class="pill" onclick={() => (updates.dismissed = true)}>{t.update.later}</button>
+    <button class="pill primary" onclick={() => openUpdate(url).catch((e) => (notice = { text: errorMessage(e), failed: true }))}>
+      {t.update.download}
+    </button>
+  </div>
+{/snippet}
 
 {#if settings}
   <Settings {customs} {onsaved} ontour={() => (tour = "start")} onclose={() => (settings = false)} />
@@ -366,7 +419,7 @@
     overflow: hidden;
   }
   .showcase.wide {
-    grid-template: "header header" 76px "library main" minmax(0, 1fr) / clamp(340px, 38.4vw, 552px) minmax(0, 1fr);
+    grid-template: "header header" 76px "library main" minmax(0, 1fr) / var(--library) minmax(0, 1fr);
   }
 
   .backdrop {
@@ -401,7 +454,13 @@
     position: absolute;
     inset: 0;
     z-index: 1;
-    background: linear-gradient(90deg, rgb(10 12 16 / 0.72) 0, rgb(10 12 16 / 0.7) 36%, rgb(10 12 16 / 0.4) 48%, rgb(10 12 16 / 0) 72%);
+    background: linear-gradient(
+      90deg,
+      rgb(10 12 16 / 0.72) 0,
+      rgb(10 12 16 / 0.7) calc(var(--library) - 30px),
+      rgb(10 12 16 / 0.4) calc(var(--library) + 140px),
+      rgb(10 12 16 / 0) calc(var(--library) + 480px)
+    );
   }
 
   header,
@@ -450,6 +509,13 @@
     margin-left: auto;
   }
 
+  /* Dans la marge de la partie droite, pour ne pas couvrir la barre de défilement de la liste. */
+  .splitter {
+    grid-area: main;
+    justify-self: start;
+    z-index: 1;
+    display: grid;
+  }
   main {
     grid-area: main;
     min-height: 0;
@@ -483,12 +549,14 @@
     object-fit: cover;
   }
   .changes {
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 10px;
     font-size: 14px;
   }
   select {
+    min-width: 0;
     height: 36px;
     padding: 0 10px;
     border: 1px solid rgb(255 255 255 / 0.45);
@@ -499,14 +567,19 @@
     font-weight: 600;
     cursor: pointer;
   }
-  .toast {
+  .toasts {
     position: absolute;
     right: 32px;
     bottom: 24px;
+    display: grid;
+    justify-items: end;
+    gap: 10px;
+    max-width: min(760px, calc(100% - 64px));
+  }
+  .toast {
     display: flex;
     align-items: center;
     gap: 10px;
-    max-width: min(760px, calc(100% - 64px));
     padding: 14px 16px 14px 20px;
     border: 1px solid #3a404c;
     border-radius: 16px;

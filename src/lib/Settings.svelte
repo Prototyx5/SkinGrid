@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { getVersion } from "@tauri-apps/api/app";
   import { onMount } from "svelte";
-  import { errorMessage, getSetup, setLanguage, type Game } from "./api";
+  import { errorMessage, getSetup, openUpdate, setLanguage, type Game } from "./api";
   import ConnectionForm from "./ConnectionForm.svelte";
   import type { Customs } from "./customs.svelte";
   import { i18n, languages, type Language } from "./i18n/index.svelte";
   import Switch from "./Switch.svelte";
+  import { updates } from "./updates.svelte";
 
   interface Props {
     customs: Customs;
@@ -77,6 +79,25 @@
         ontour();
       }}>{t.startTour}</button
     >
+  </section>
+
+  <section>
+    <h3>{i18n.t.update.title}</h3>
+    {#if updates.available}
+      <p>{i18n.t.update.available(updates.available.version)}</p>
+      <small>{i18n.t.update.help}</small>
+      <button class="pill primary" onclick={() => attempt(() => openUpdate(updates.available!.url))}>{i18n.t.update.download}</button>
+    {:else}
+      {#await getVersion() then version}<small>{i18n.t.version(version)}</small>{/await}
+      {#if updates.error}
+        <p role="alert">{updates.error}</p>
+      {:else if updates.checked}
+        <small role="status">{i18n.t.update.latest}</small>
+      {/if}
+      <button class="pill" disabled={updates.checking} onclick={() => updates.check()}>
+        {updates.checking ? i18n.t.update.checking : i18n.t.update.check}
+      </button>
+    {/if}
   </section>
 
   <section>

@@ -3,6 +3,7 @@
 mod library;
 mod session;
 mod settings;
+mod update;
 
 use serde::Serialize;
 use settings::Settings;
@@ -199,7 +200,9 @@ fn main() {
             library::take_off_images,
             library::apply_images,
             library::restore_images,
-            library::save_images
+            library::save_images,
+            update::check_update,
+            update::open_update
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");

@@ -6,6 +6,16 @@ export function readFlag(name: string, fallback: boolean): boolean {
 
 export const writeFlag = (name: string, value: boolean) => localStorage.setItem(name, String(value));
 
+export function readNumber(name: string): number | undefined {
+  const saved = Number(localStorage.getItem(name) ?? NaN);
+  return Number.isFinite(saved) ? saved : undefined;
+}
+
+export function writeNumber(name: string, value: number | undefined) {
+  if (value === undefined) localStorage.removeItem(name);
+  else localStorage.setItem(name, String(value));
+}
+
 export function readChoice<T extends string>(name: string, choices: readonly T[]): T {
   const saved = localStorage.getItem(name);
   return choices.find((choice) => choice === saved) ?? choices[0];
