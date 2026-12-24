@@ -27,7 +27,8 @@ pub fn steam_path() -> Option<PathBuf> {
 
 #[cfg(not(windows))]
 pub fn steam_path() -> Option<PathBuf> {
-    None
+    // En développement, un faux dossier Steam peut être indiqué.
+    std::env::var_os("STEAM_GRID_STEAM_DIR").map(PathBuf::from)
 }
 
 /// Comptes locaux, le dernier utilisé en premier. Vide si Steam est introuvable.

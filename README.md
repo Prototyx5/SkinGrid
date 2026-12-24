@@ -2,7 +2,7 @@
 
 App Windows (Tauri 2, Rust, Svelte) pour choisir les images de sa bibliothèque Steam.
 
-- `crates/steam-core` : comptes locaux, API Steam, stockage des clés. Aucune dépendance à l'interface.
+- `crates/steam-core` : comptes locaux, API Steam et SteamGridDB, famille, images posées dans Steam, stockage des clés. Aucune dépendance à l'interface.
 - `src-tauri` : fenêtre et commandes appelées par l'interface.
 - `src` : interface Svelte.
 
@@ -13,7 +13,11 @@ App Windows (Tauri 2, Rust, Svelte) pour choisir les images de sa bibliothèque 
     npm run check
     cargo test -p steam-core
 
-En version de développement, `STEAM_GRID_API_URL` et `STEAM_GRID_IMAGES_URL` remplacent les adresses de Steam et de SteamGridDB par un faux serveur.
+En version de développement, ces variables remplacent les vrais services par des faux :
+
+- `STEAM_GRID_API_URL`, `STEAM_GRID_IMAGES_URL`, `STEAM_GRID_STORE_URL` : API Steam, SteamGridDB et boutique Steam.
+- `STEAM_GRID_STEAM_DIR` (hors Windows) : dossier de Steam.
+- `STEAM_GRID_SAVE_DIR` : dossier de téléchargement, sans fenêtre de choix.
 
 ## Compiler pour Windows depuis Linux
 

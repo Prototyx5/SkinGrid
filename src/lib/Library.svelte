@@ -10,12 +10,18 @@
     games: Game[];
     /** Affiché quand la liste est vide. */
     empty: Snippet;
+    /** Filtres affichés sous le titre de la grande bibliothèque. */
+    controls: Snippet;
     selected?: Game;
+    /** Adresse de la jaquette personnalisée d'un jeu, s'il en a une. */
+    customCover: (game: Game) => string | undefined;
     wide: boolean;
     onselect: (game: Game) => void;
     onresize: (wide: boolean) => void;
+    /** Présent quand la famille est connectée. */
+    onlogout?: () => void;
   }
-  let { title, games, empty, selected, wide, onselect, onresize }: Props = $props();
+  let { title, games, empty, controls, selected, customCover, wide, onselect, onresize, onlogout }: Props = $props();
 
   const count = new Intl.NumberFormat("fr-FR");
   const motion = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 240;
@@ -37,11 +43,13 @@
       <h2>{title}</h2>
       <span role="status">{count.format(games.length)}</span>
       <div class="actions">
+        {#if onlogout}<button class="pill" onclick={onlogout}>Déconnecter</button>{/if}
         <button class="pill" aria-expanded="true" onclick={() => onresize(false)}>
           <Icon name="shrink" />Réduire
         </button>
       </div>
     </div>
+    <div class="controls">{@render controls()}</div>
     <div class="covers" {@attach showSelected}>
       {#each games as game (game.app_id)}
         <button
@@ -50,8 +58,9 @@
           aria-pressed={game.app_id === selected?.app_id}
           onclick={() => onselect(game)}
         >
-          <span class="art"><Cover appId={game.app_id} name={game.name} /></span>
+          <span class="art"><Cover appId={game.app_id} name={game.name} custom={customCover(game)} /></span>
           <span class="name">{game.name}</span>
+          {#if game.owners?.length}<span class="owners">{game.owners.join(", ")}</span>{/if}
         </button>
       {:else}
         <div class="empty">{@render empty()}</div>
@@ -59,29 +68,25 @@
     </div>
   </section>
 {:else}
-  <section
-    class="strip"
-    aria-label={title}
-    {@attach showSelected}
-    onwheel={wheel}
-    in:fly={{ y: -16, duration: motion }}
-  >
+  <section class="strip" aria-label={title} in:fly={{ y: -16, duration: motion }}>
     <button class="grow" aria-expanded="false" onclick={() => onresize(true)}>
       <Icon name="expand" />Agrandir
     </button>
-    {#each games as game (game.app_id)}
-      <button
-        class="thumb"
-        title={game.name}
-        aria-label={game.name}
-        aria-pressed={game.app_id === selected?.app_id}
-        onclick={() => onselect(game)}
-      >
-        <Cover appId={game.app_id} name={game.name} />
-      </button>
-    {:else}
-      <div class="empty">{@render empty()}</div>
-    {/each}
+    <div class="thumbs" {@attach showSelected} onwheel={wheel}>
+      {#each games as game (game.app_id)}
+        <button
+          class="thumb"
+          title={game.name}
+          aria-label={game.name}
+          aria-pressed={game.app_id === selected?.app_id}
+          onclick={() => onselect(game)}
+        >
+          <Cover appId={game.app_id} name={game.name} custom={customCover(game)} />
+        </button>
+      {:else}
+        <div class="empty">{@render empty()}</div>
+      {/each}
+    </div>
   </section>
 {/if}
 
@@ -146,7 +151,12 @@
     font-size: 14px;
     font-weight: 600;
   }
-  .name {
+  .owners {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .name,
+  .owners {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -158,9 +168,26 @@
     min-width: 0;
     display: flex;
     align-items: center;
+    padding-left: 32px;
+  }
+  /* Seuls les jeux défilent : le bouton Agrandir reste à côté, sans les recouvrir. */
+  .thumbs {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
     gap: 14px;
     overflow-x: auto;
-    padding: 8px 32px;
+    margin-left: 8px;
+    padding: 8px 32px 8px 8px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 16px;
+    padding: 0 32px 6px 0;
+    font-size: 13px;
   }
   .thumb,
   .grow {
@@ -176,9 +203,6 @@
     box-shadow: 0 0 0 3px #fff, 0 10px 24px rgb(0 0 0 / 0.5);
   }
   .grow {
-    position: sticky;
-    left: 0;
-    z-index: 1;
     display: grid;
     place-content: center;
     justify-items: center;

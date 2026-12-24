@@ -1,12 +1,12 @@
 //! Appels à l'API web de Steam.
 
-use crate::{Error, Result};
+use crate::{http, Error, Result};
 use reqwest::{Client, StatusCode};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::json;
-use std::time::Duration;
+use std::collections::BTreeMap;
 
-const BASE_URL: &str = "https://api.steampowered.com";
+pub const BASE_URL: &str = "https://api.steampowered.com";
 const STORE_ASSETS_URL: &str = "https://shared.steamstatic.com/store_item_assets/";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -17,6 +17,16 @@ pub struct Game {
     pub name: String,
     #[serde(default, alias = "playtime_forever")]
     pub playtime_minutes: u32,
+}
+
+impl Game {
+    /// Donne un nom de secours aux rares jeux qui n'en ont pas.
+    pub(crate) fn named(mut self) -> Self {
+        if self.name.trim().is_empty() {
+            self.name = format!("App {}", self.app_id);
+        }
+        self
+    }
 }
 
 #[derive(Deserialize)]
@@ -80,6 +90,18 @@ impl StoreItem {
 }
 
 #[derive(Deserialize)]
+struct Players {
+    #[serde(default)]
+    players: Vec<Player>,
+}
+
+#[derive(Deserialize)]
+struct Player {
+    steamid: String,
+    personaname: String,
+}
+
+#[derive(Deserialize)]
 struct Vanity {
     steamid: Option<String>,
 }
@@ -87,37 +109,44 @@ struct Vanity {
 pub struct SteamApi {
     client: Client,
     base_url: String,
-    key: String,
+    /// Nom du paramètre d'accès, et sa valeur.
+    access: (&'static str, String),
 }
 
 impl SteamApi {
-    pub fn new(key: &str) -> Result<Self> {
-        Self::with_base_url(key, BASE_URL)
+    pub fn with_base_url(key: &str, base_url: &str) -> Result<Self> {
+        match key.trim() {
+            "" => Err(Error::MissingKey),
+            key => Self::with_access(("key", key.to_owned()), base_url),
+        }
     }
 
-    pub fn with_base_url(key: &str, base_url: &str) -> Result<Self> {
-        let key = key.trim();
-        if key.is_empty() {
-            return Err(Error::MissingKey);
-        }
+    /// Utilise le jeton d'une session web à la place d'une clé.
+    pub fn with_access_token(token: &str, base_url: &str) -> Result<Self> {
+        Self::with_access(("access_token", token.to_owned()), base_url)
+    }
+
+    fn with_access(access: (&'static str, String), base_url: &str) -> Result<Self> {
         Ok(Self {
-            client: Client::builder().timeout(Duration::from_secs(30)).build()?,
+            client: http::client()?,
             base_url: base_url.trim_end_matches('/').to_owned(),
-            key: key.to_owned(),
+            access,
         })
     }
 
-    async fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
-        let response = self
+    pub(crate) async fn get<T: DeserializeOwned>(&self, path: &str, query: &[(&str, &str)]) -> Result<T> {
+        let request = self
             .client
             .get(format!("{}/{path}", self.base_url))
-            .query(&[("key", self.key.as_str()), ("format", "json")])
-            .query(query)
-            .send()
-            .await?;
+            .query(&[(self.access.0, self.access.1.as_str()), ("format", "json")])
+            .query(query);
+        let response = http::send(request).await?;
         match response.status() {
-            StatusCode::OK => Ok(response.json::<Envelope<T>>().await?.response),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Error::InvalidKey),
+            StatusCode::OK => Ok(http::json::<Envelope<T>>(response).await?.response),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(match self.access.0 {
+                "key" => Error::InvalidKey,
+                _ => Error::LoginRequired,
+            }),
             StatusCode::TOO_MANY_REQUESTS => Err(Error::RateLimited),
             status => Err(Error::Status(status.as_u16())),
         }
@@ -151,14 +180,17 @@ impl SteamApi {
         if owned.game_count.is_none() {
             return Err(Error::PrivateLibrary);
         }
-        let mut games = owned.games;
-        for game in &mut games {
-            if game.name.trim().is_empty() {
-                game.name = format!("App {}", game.app_id);
-            }
-        }
+        let mut games: Vec<_> = owned.games.into_iter().map(Game::named).collect();
         games.sort_by_cached_key(|game| game.name.to_lowercase());
         Ok(games)
+    }
+
+    /// Nom public de plusieurs comptes, par SteamID.
+    pub(crate) async fn player_names(&self, steam_ids: &[String]) -> Result<BTreeMap<String, String>> {
+        let players: Players = self
+            .get("ISteamUser/GetPlayerSummaries/v2/", &[("steamids", &steam_ids.join(","))])
+            .await?;
+        Ok(players.players.into_iter().map(|player| (player.steamid, player.personaname)).collect())
     }
 
     /// Images officielles de plusieurs jeux. Ceux que la boutique ne connaît plus sont absents.
@@ -255,8 +287,8 @@ mod tests {
         for (status, kind) in [
             ("401 Unauthorized", "invalid_key"),
             ("403 Forbidden", "invalid_key"),
-            ("429 Too Many Requests", "rate_limited"),
-            ("500 Internal Server Error", "status"),
+            ("404 Not Found", "status"),
+            ("200 OK", "bad_response"),
         ] {
             let (api, _) = serve(status, "");
             assert_eq!(api.owned_games(ID).await.unwrap_err().kind(), kind);

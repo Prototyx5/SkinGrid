@@ -1,14 +1,14 @@
 //! Recherche d'images sur SteamGridDB.
 
-use crate::{Error, Result};
+use crate::{http, Error, Result};
 use reqwest::{header, Client, StatusCode};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
+use serde_json::Value;
 
 const BASE_URL: &str = "https://www.steamgriddb.com/api/v2";
 
 /// Emplacements d'image de la bibliothèque Steam.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Slot {
     /// Jaquette verticale.
@@ -45,6 +45,15 @@ pub struct Filters {
     pub animated: bool,
 }
 
+impl Filters {
+    fn query(self) -> [(&'static str, &'static str); 2] {
+        [
+            ("nsfw", if self.nsfw_only { "true" } else { "false" }),
+            ("types", if self.animated { "static,animated" } else { "static" }),
+        ]
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Image {
     pub id: u64,
@@ -55,14 +64,12 @@ pub struct Image {
     #[serde(default)]
     pub height: u32,
     #[serde(default)]
-    pub mime: String,
-    #[serde(default)]
     pub author: Option<Author>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Author {
-    pub name: String,
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -74,11 +81,16 @@ pub struct ImagePage {
 #[derive(Deserialize)]
 struct Response {
     #[serde(default)]
-    data: Vec<Image>,
+    data: Vec<Value>,
     #[serde(default)]
     total: u64,
     #[serde(default)]
     limit: u64,
+}
+
+/// Une image mal décrite est ignorée au lieu de faire échouer toute la page.
+fn read_images(data: Vec<Value>) -> Vec<Image> {
+    data.into_iter().filter_map(|image| serde_json::from_value(image).ok()).collect()
 }
 
 pub struct SteamGridDb {
@@ -102,10 +114,28 @@ impl SteamGridDb {
             return Err(Error::InvalidGridKey);
         }
         Ok(Self {
-            client: Client::builder().timeout(Duration::from_secs(30)).build()?,
+            client: http::client()?,
             base_url: base_url.trim_end_matches('/').to_owned(),
             key: key.to_owned(),
         })
+    }
+
+    /// Renvoie `None` quand SteamGridDB ne connaît pas le jeu.
+    async fn get(&self, path: &str, query: &[(&str, &str)]) -> Result<Option<Response>> {
+        let request = self
+            .client
+            .get(format!("{}/{path}", self.base_url))
+            .header(header::AUTHORIZATION, format!("Bearer {}", self.key))
+            .query(query);
+        let response = http::send(request).await?;
+        match response.status() {
+            StatusCode::NOT_FOUND => Ok(None),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Error::InvalidGridKey),
+            StatusCode::TOO_MANY_REQUESTS => Err(Error::RateLimited),
+            // 207 : une requête sur plusieurs jeux dont certains sont inconnus.
+            status if status.is_success() => http::json(response).await.map(Some),
+            status => Err(Error::Status(status.as_u16())),
+        }
     }
 
     /// Images proposées pour un jeu Steam. La première page porte le numéro 0.
@@ -118,34 +148,65 @@ impl SteamGridDb {
         page: u32,
     ) -> Result<ImagePage> {
         let page_text = page.to_string();
-        let mut query = vec![
-            ("nsfw", if filters.nsfw_only { "true" } else { "false" }),
-            ("types", if filters.animated { "static,animated" } else { "static" }),
-            ("page", &page_text),
-        ];
+        let mut query = filters.query().to_vec();
+        query.push(("page", &page_text));
         if let Some(dimensions) = slot.dimensions() {
             query.push(("dimensions", dimensions));
         }
-        let response = self
-            .client
-            .get(format!("{}/{}/steam/{app_id}", self.base_url, slot.endpoint()))
-            .header(header::AUTHORIZATION, format!("Bearer {}", self.key))
-            .query(&query)
-            .send()
-            .await?;
-        match response.status() {
-            StatusCode::OK => {
-                let body: Response = response.json().await?;
-                Ok(ImagePage {
-                    has_more: !body.data.is_empty() && (u64::from(page) + 1) * body.limit < body.total,
-                    images: body.data,
-                })
+        let Some(body) = self.get(&format!("{}/steam/{app_id}", slot.endpoint()), &query).await?
+        else {
+            return Ok(ImagePage::default());
+        };
+        Ok(ImagePage {
+            has_more: !body.data.is_empty() && (u64::from(page) + 1) * body.limit < body.total,
+            images: read_images(body.data),
+        })
+    }
+
+    /// Parmi ces jeux, ceux qui ont au moins une grid ou un hero avec ces filtres.
+    pub async fn games_with_images(&self, app_ids: &[u32], filters: Filters) -> Result<Vec<u32>> {
+        let mut found = Vec::new();
+        let mut remaining = app_ids.to_vec();
+        for endpoint in ["grids", "heroes"] {
+            if remaining.is_empty() {
+                break;
             }
-            StatusCode::NOT_FOUND => Ok(ImagePage::default()),
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Error::InvalidGridKey),
-            StatusCode::TOO_MANY_REQUESTS => Err(Error::RateLimited),
-            status => Err(Error::Status(status.as_u16())),
+            let with_images = self.non_empty(endpoint, &remaining, filters).await?;
+            remaining.retain(|id| !with_images.contains(id));
+            found.extend(with_images);
         }
+        Ok(found)
+    }
+
+    async fn non_empty(&self, endpoint: &str, app_ids: &[u32], filters: Filters) -> Result<Vec<u32>> {
+        let mut found = Vec::new();
+        let mut batches = vec![app_ids];
+        while let Some(batch) = batches.pop() {
+            let ids: Vec<_> = batch.iter().map(u32::to_string).collect();
+            let path = format!("{endpoint}/steam/{}", ids.join(","));
+            let body = self.get(&path, &filters.query()).await?;
+            if let [id] = batch {
+                // Pour un seul jeu, `data` contient directement les images.
+                found.extend(body.filter(|body| !body.data.is_empty()).map(|_| *id));
+                continue;
+            }
+            // Pour plusieurs jeux, `data` contient une réponse par jeu, dans l'ordre demandé.
+            match body {
+                Some(body) if body.data.len() == batch.len() => {
+                    let has_images = |game: &Value| {
+                        game.get("data").and_then(Value::as_array).is_some_and(|images| !images.is_empty())
+                    };
+                    let games = batch.iter().zip(&body.data);
+                    found.extend(games.filter(|(_, game)| has_images(game)).map(|(id, _)| *id));
+                }
+                // Un jeu inconnu peut faire refuser tout le lot : on le coupe pour l'isoler.
+                _ => {
+                    let (left, right) = batch.split_at(batch.len() / 2);
+                    batches.extend([right, left]);
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// Vérifie la clé avec une recherche quelconque (Portal 2).
@@ -158,7 +219,7 @@ impl SteamGridDb {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_server::serve;
+    use crate::test_server::{serve, serve_all};
 
     const SAFE: Filters = Filters { nsfw_only: false, animated: false };
 
@@ -184,13 +245,16 @@ mod tests {
         let body = r#"{"success":true,"page":0,"total":51,"limit":50,"data":[
             {"id":1,"score":-2,"style":"alternate","width":600,"height":900,"nsfw":false,
              "notes":null,"mime":"image/png","url":"https://cdn2.steamgriddb.com/grid/a.png",
-             "thumb":"https://cdn2.steamgriddb.com/thumb/a.jpg","author":{"name":"Zed","steam64":"1"}}]}"#;
+             "thumb":"https://cdn2.steamgriddb.com/thumb/a.jpg","author":{"name":"Zed","steam64":"1"}},
+            {"id":2,"url":"u","thumb":"t","author":{"name":null}},
+            {"id":3,"url":null,"thumb":null}]}"#;
         for (page, has_more) in [(0, true), (1, false)] {
             let (url, _) = serve("200 OK", body);
             let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
             let result = db.images(620, Slot::Portrait, SAFE, page).await.unwrap();
             assert_eq!(result.has_more, has_more);
-            assert_eq!(result.images[0].author.as_ref().unwrap().name, "Zed");
+            assert_eq!(result.images.iter().map(|image| image.id).collect::<Vec<_>>(), [1, 2]);
+            assert_eq!(result.images[0].author.as_ref().unwrap().name.as_deref(), Some("Zed"));
         }
     }
 
@@ -202,13 +266,54 @@ mod tests {
 
         for (status, kind) in [
             ("401 Unauthorized", "invalid_grid_key"),
-            ("429 Too Many Requests", "rate_limited"),
-            ("502 Bad Gateway", "status"),
+            ("200 OK", "bad_response"),
         ] {
             let (url, _) = serve(status, "");
             let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
             assert_eq!(db.check_key().await.unwrap_err().kind(), kind);
         }
+    }
+
+    #[tokio::test]
+    async fn passing_errors_are_retried() {
+        let ok = r#"{"success":true,"data":[]}"#;
+        let (url, requests) =
+            serve_all(vec![("502 Bad Gateway", ""), ("429 Too Many Requests", ""), ("200 OK", ok)]);
+        SteamGridDb::with_base_url("CLE", &url).unwrap().check_key().await.unwrap();
+        assert_eq!(requests.join().unwrap().len(), 3);
+
+        let (url, _) = serve_all(vec![("429 Too Many Requests", ""); 3]);
+        let error = SteamGridDb::with_base_url("CLE", &url).unwrap().check_key().await.unwrap_err();
+        assert_eq!(error.kind(), "rate_limited");
+    }
+
+    #[tokio::test]
+    async fn finds_games_that_have_images() {
+        let image = r#"{"id":1,"url":"u","thumb":"t"}"#;
+        let grids = format!(
+            r#"{{"success":true,"data":[{{"success":true,"data":[{image}]}},
+               {{"success":true,"data":[]}},{{"success":false,"status":404,"errors":["Game not found"]}}]}}"#
+        );
+        let heroes = format!(
+            r#"{{"success":true,"data":[{{"success":true,"data":[{image}]}},{{"success":false}}]}}"#
+        );
+        let (url, requests) = serve_all(vec![("207 Multi-Status", &grids), ("200 OK", &heroes)]);
+        let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
+        assert_eq!(db.games_with_images(&[10, 20, 30], SAFE).await.unwrap(), [10, 20]);
+        let requests = requests.join().unwrap();
+        assert!(requests[0].starts_with("GET /grids/steam/10,20,30?nsfw=false&types=static "));
+        assert!(requests[1].starts_with("GET /heroes/steam/20,30?"));
+    }
+
+    #[tokio::test]
+    async fn refused_batch_is_split_to_isolate_the_unknown_game() {
+        let images = r#"{"success":true,"data":[{"id":1}]}"#;
+        let missing = ("404 Not Found", "");
+        // grids : lot refusé, puis 10 trouvé et 20 inconnu ; heroes : 20 inconnu.
+        let (url, requests) = serve_all(vec![missing, ("200 OK", images), missing, missing]);
+        let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
+        assert_eq!(db.games_with_images(&[10, 20], SAFE).await.unwrap(), [10]);
+        assert_eq!(requests.join().unwrap().len(), 4);
     }
 
     #[test]

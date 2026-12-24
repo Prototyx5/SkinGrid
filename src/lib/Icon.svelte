@@ -4,6 +4,10 @@
     expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
     shrink: "M4 14h6v6M20 10h-6V4M10 14l-6 6M14 10l6-6",
     check: "M5 12.5l4.5 4.5L19 7.5",
+    zoom: "M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0M20 20l-4-4M11 8v6M8 11h6",
+    previous: "M15 5l-7 7 7 7",
+    next: "M9 5l7 7-7 7",
+    undo: "M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
     download: "M12 4v11M7 11l5 5 5-5M5 20h14",
   };
   let { name }: { name: keyof typeof paths } = $props();

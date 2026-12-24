@@ -1,18 +1,21 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { errorMessage, listImages, type Filters, type Game, type GridImage, type Slot } from "./api";
+  import Icon from "./Icon.svelte";
+  import Lightbox from "./Lightbox.svelte";
   import { isVideo } from "./media";
   import Media from "./Media.svelte";
-  import { readFlag, writeFlag } from "./preferences";
+  import Switch from "./Switch.svelte";
 
   interface Props {
     game: Game;
+    filters: Filters;
     /** Image choisie pour chaque emplacement de ce jeu. */
     chosen: Partial<Record<Slot, GridImage>>;
     onchoose: (slot: Slot, image: GridImage | undefined) => void;
     onsettings: () => void;
   }
-  let { game, chosen, onchoose, onsettings }: Props = $props();
+  let { game, filters = $bindable(), chosen, onchoose, onsettings }: Props = $props();
 
   const slots: { id: Slot; label: string; ratio: string; tile: string }[] = [
     { id: "portrait", label: "Grid", ratio: "2 / 3", tile: "130px" },
@@ -21,10 +24,7 @@
   ];
 
   let slot = $state(slots[0]);
-  let filters = $state<Filters>({
-    nsfw_only: readFlag("nsfw_only", false),
-    animated: readFlag("animated", true),
-  });
+  let zoomed = $state<number>();
   let images = $state.raw<GridImage[]>([]);
   let page = 0;
   let hasMore = $state(false);
@@ -63,8 +63,6 @@
     onchoose(slot.id, image.id === chosen[slot.id]?.id ? undefined : image);
 
   $effect(() => {
-    writeFlag("nsfw_only", filters.nsfw_only);
-    writeFlag("animated", filters.animated);
     const args = [game.app_id, slot.id, $state.snapshot(filters)] as const;
     untrack(() => load(...args));
   });
@@ -76,23 +74,28 @@
       <button aria-pressed={slot.id === option.id} onclick={() => (slot = option)}>{option.label}</button>
     {/each}
   </div>
-  <label><input type="checkbox" role="switch" bind:checked={filters.nsfw_only} />NSFW uniquement</label>
-  <label><input type="checkbox" role="switch" bind:checked={filters.animated} />Images animées</label>
+  <Switch bind:checked={filters.nsfw_only} label="NSFW uniquement" />
+  <Switch bind:checked={filters.animated} label="Images animées" />
 </div>
 
 <section class="results" style:--tile={slot.tile} aria-label="Images proposées" aria-busy={loading}>
   {#each images as image, index (image.id)}
-    <button
-      class="tile"
-      style:aspect-ratio={slot.ratio}
-      aria-pressed={image.id === chosen[slot.id]?.id}
-      aria-label="Image {index + 1}{image.author ? `, par ${image.author.name}` : ''}"
-      title={image.author ? `Par ${image.author.name}, ${image.width} × ${image.height}` : undefined}
-      onclick={() => choose(image)}
-    >
-      <Media src={image.thumb} />
+    <div class="tile" style:aspect-ratio={slot.ratio}>
+      <button
+        class="pick"
+        aria-pressed={image.id === chosen[slot.id]?.id}
+        aria-label="Image {index + 1}{image.author?.name ? `, par ${image.author.name}` : ''}"
+        title={image.author?.name ? `Par ${image.author.name}, ${image.width} × ${image.height}` : undefined}
+        onclick={() => choose(image)}
+        ondblclick={() => (zoomed = index)}
+      >
+        <Media src={image.thumb} />
+      </button>
       {#if isVideo(image.thumb)}<span>Animée</span>{/if}
-    </button>
+      <button class="zoom" aria-label="Agrandir l'image {index + 1}" title="Agrandir" onclick={() => (zoomed = index)}>
+        <Icon name="zoom" />
+      </button>
+    </div>
   {/each}
   <div class="message">
     {#if error}
@@ -111,6 +114,16 @@
   </div>
 </section>
 
+{#if zoomed !== undefined}
+  <Lightbox
+    {images}
+    start={zoomed}
+    chosenId={chosen[slot.id]?.id}
+    onchoose={(image) => onchoose(slot.id, image)}
+    onclose={() => (zoomed = undefined)}
+  />
+{/if}
+
 <style>
   .slots {
     margin-right: auto;
@@ -122,41 +135,6 @@
     gap: 6px 20px;
     padding: 0 32px 0 8px;
   }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 44px;
-    font-size: 14px;
-    cursor: pointer;
-  }
-  label input {
-    appearance: none;
-    width: 40px;
-    height: 22px;
-    margin: 0;
-    padding: 2px;
-    border-radius: 11px;
-    background: rgb(140 148 164 / 0.6);
-    cursor: pointer;
-    transition: background 0.15s;
-  }
-  label input::before {
-    content: "";
-    display: block;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #fff;
-    transition: translate 0.15s;
-  }
-  label input:checked {
-    background: var(--accent);
-  }
-  label input:checked::before {
-    translate: 18px;
-  }
-
   .results {
     flex: 1;
     min-height: 0;
@@ -177,7 +155,29 @@
     background: #21252d;
     box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
   }
-  .tile[aria-pressed="true"] {
+  .pick {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+  }
+  .zoom {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgb(10 12 16 / 0.8);
+    opacity: 0;
+  }
+  .tile:hover .zoom,
+  .zoom:focus-visible {
+    opacity: 1;
+  }
+  .pick[aria-pressed="true"] {
     box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px #fff;
   }
   .tile :global(:is(img, video)) {
@@ -191,6 +191,7 @@
     position: absolute;
     left: 8px;
     bottom: 8px;
+    pointer-events: none;
     padding: 3px 9px;
     border-radius: 10px;
     background: rgb(10 12 16 / 0.8);

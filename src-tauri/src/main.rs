@@ -1,12 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod library;
+mod session;
 mod settings;
 
 use serde::Serialize;
 use settings::Settings;
 use steam_core::{
     accounts::{self, Account},
-    api::{Game, SteamApi, StoreImages},
+    api::{self, Game, SteamApi, StoreImages},
+    family::{self, FamilyGame},
     secrets::{self, Secret},
     steamgriddb::{Filters, ImagePage, Slot, SteamGridDb},
     Error, Result,
@@ -23,12 +26,16 @@ struct Setup {
 }
 
 fn steam_api(key: &str) -> Result<SteamApi> {
+    SteamApi::with_base_url(key, &api_url())
+}
+
+fn api_url() -> String {
     // Permet de tester avec un faux serveur, en développement seulement.
     #[cfg(debug_assertions)]
     if let Ok(url) = std::env::var("STEAM_GRID_API_URL") {
-        return SteamApi::with_base_url(key, &url);
+        return url;
     }
-    SteamApi::new(key)
+    api::BASE_URL.to_owned()
 }
 
 fn saved_steam_api() -> Result<SteamApi> {
@@ -95,6 +102,49 @@ async fn store_images(app_ids: Vec<u32>) -> Result<Vec<StoreImages>> {
     saved_steam_api()?.store_images(&app_ids).await
 }
 
+/// Jeux partagés par la famille. Sans `interactive`, aucune fenêtre ne s'affiche :
+/// l'erreur `login_required` demande alors à l'interface de proposer la connexion.
+#[tauri::command]
+async fn list_family(app: AppHandle, interactive: bool) -> Result<Vec<FamilyGame>> {
+    let mut settings = Settings::load(&app);
+    if !interactive && !settings.family_connected {
+        return Err(Error::LoginRequired);
+    }
+    let session = session::get(&app, interactive).await?;
+    if settings.steam_id.as_ref() != Some(&session.steam_id) {
+        family_log_out(app).await?;
+        return Err(Error::WrongAccount);
+    }
+    if !settings.family_connected {
+        settings.family_connected = true;
+        settings.save(&app)?;
+    }
+    let games = async {
+        let token = session.access_token(&session::store_url()).await?;
+        let api = SteamApi::with_access_token(&token, &api_url())?;
+        family::shared_games(&api, &session.steam_id).await
+    }
+    .await;
+    if matches!(games, Err(Error::LoginRequired)) {
+        session::forget(&app);
+    }
+    games
+}
+
+#[tauri::command]
+async fn family_log_out(app: AppHandle) -> Result<()> {
+    session::log_out(&app).await?;
+    let mut settings = Settings::load(&app);
+    settings.family_connected = false;
+    settings.save(&app)
+}
+
+#[tauri::command]
+async fn games_with_images(app_ids: Vec<u32>, filters: Filters) -> Result<Vec<u32>> {
+    let key = secrets::load(Secret::SteamGridDb)?.ok_or(Error::MissingGridKey)?;
+    steamgriddb(&key)?.games_with_images(&app_ids, filters).await
+}
+
 #[tauri::command]
 async fn list_images(app_id: u32, slot: Slot, filters: Filters, page: u32) -> Result<ImagePage> {
     let key = secrets::load(Secret::SteamGridDb)?.ok_or(Error::MissingGridKey)?;
@@ -103,12 +153,21 @@ async fn list_images(app_id: u32, slot: Slot, filters: Filters, page: u32) -> Re
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(session::Session::default())
         .invoke_handler(tauri::generate_handler![
             get_setup,
             save_setup,
             list_games,
             store_images,
-            list_images
+            list_images,
+            games_with_images,
+            list_family,
+            family_log_out,
+            library::custom_images,
+            library::apply_images,
+            library::restore_images,
+            library::save_images
         ])
         .run(tauri::generate_context!())
         .expect("impossible de démarrer l'application");

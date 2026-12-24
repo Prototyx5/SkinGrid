@@ -8,6 +8,8 @@ use tauri::{AppHandle, Manager};
 #[serde(default)]
 pub struct Settings {
     pub steam_id: Option<String>,
+    /// La personne s'est connectée à Steam pour voir les jeux de sa famille.
+    pub family_connected: bool,
 }
 
 fn storage(error: impl ToString) -> Error {

@@ -2,12 +2,18 @@
   import { coverSources } from "./steam-images";
   import SteamImage from "./SteamImage.svelte";
 
-  let { appId, name }: { appId: number; name: string } = $props();
+  /** `custom` est l'image personnalisée déjà posée dans Steam. */
+  interface Props {
+    appId: number;
+    name: string;
+    custom?: string;
+  }
+  let { appId, name, custom }: Props = $props();
 </script>
 
 <span class="cover">
-  {#key appId}
-    <SteamImage sources={coverSources(appId)}>
+  {#key `${appId} ${custom}`}
+    <SteamImage sources={coverSources(appId, custom)}>
       {#snippet missing()}<span class="name" aria-hidden="true">{name}</span>{/snippet}
     </SteamImage>
   {/key}

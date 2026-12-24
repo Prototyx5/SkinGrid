@@ -37,13 +37,15 @@ function fromStore(appId: number) {
 }
 
 /** Sources à essayer l'une après l'autre, tant que l'image ne se charge pas. */
-export async function* coverSources(appId: number) {
+export async function* coverSources(appId: number, custom?: string) {
+  if (custom) yield custom;
   yield usual(appId, "library_600x900.jpg");
   yield* (await fromStore(appId))?.covers ?? [];
   yield usual(appId, "header.jpg");
 }
 
-export async function* heroSources(appId: number) {
+export async function* heroSources(appId: number, custom?: string) {
+  if (custom) yield custom;
   yield usual(appId, "library_hero.jpg");
   const hero = (await fromStore(appId))?.hero;
   if (hero) yield hero;
