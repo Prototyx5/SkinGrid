@@ -1,3 +1,5 @@
+<img src="src-tauri/icons/icon.png" alt="" width="96">
+
 # SkinGrid
 
 A Windows app to choose the images of your Steam library, with artwork from [SteamGridDB](https://www.steamgriddb.com). [En français](#en-français).

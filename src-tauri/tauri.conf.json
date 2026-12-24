@@ -23,7 +23,12 @@
     "targets": ["nsis"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
     "windows": {
-      "nsis": { "installMode": "currentUser", "languages": ["English", "French"], "displayLanguageSelector": true }
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "languages": ["English", "French"],
+        "displayLanguageSelector": true
+      }
     }
   }
 }
