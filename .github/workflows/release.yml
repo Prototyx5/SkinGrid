@@ -1,10 +1,11 @@
-# Un tag comme v0.5.0 prépare une version en brouillon. Elle devient publique
-# seulement quand quelqu'un la publie depuis la page des versions du dépôt.
+# Publier une version (tag comme v0.5.1) sur la page des versions du dépôt compile
+# l'app et y joint SkinGrid.exe. Lancé à la main, il garde le fichier dans le run.
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
+  release:
+    types: [published]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -22,13 +23,20 @@ jobs:
           node-version: 24
           cache: npm
       - name: Compare the tag with the app version
+        if: github.event_name == 'release'
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: npm ci
       - run: npm run check
       - run: cargo test -p steam-core --locked
       # Compilée par Windows, l'app tient dans un seul fichier, sans installateur.
       - run: npm run tauri build -- --no-bundle -- --locked
-      - name: Create the draft release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SkinGrid
+          path: target/release/SkinGrid.exe
+          if-no-files-found: error
+      - name: Attach the app to the release
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes target/release/SkinGrid.exe
+        run: gh release upload "$GITHUB_REF_NAME" target/release/SkinGrid.exe --clobber

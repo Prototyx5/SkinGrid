@@ -52,7 +52,7 @@ In development builds, these variables replace the real services with fake ones:
 
 To build from Linux, install `mingw-w64` and the Rust target `x86_64-pc-windows-gnu`, then add `-- --target x86_64-pc-windows-gnu` to the build command. `WebView2Loader.dll` must then stay next to `SkinGrid.exe`.
 
-To prepare a release, change the version in `package.json` and `src-tauri/Cargo.toml`, then push a tag such as `v0.5.0`. GitHub builds `SkinGrid.exe` and creates a draft release.
+To prepare a release, change the version in `package.json` and `src-tauri/Cargo.toml`, then publish a release with a tag such as `v0.5.1`. GitHub builds `SkinGrid.exe` and attaches it.
 
 ## License
 
