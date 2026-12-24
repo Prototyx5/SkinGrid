@@ -26,12 +26,9 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: cargo test -p steam-core --locked
-      - run: npm run tauri build -- -- --locked
+      # Compilée par Windows, l'app tient dans un seul fichier, sans installateur.
+      - run: npm run tauri build -- --no-bundle -- --locked
       - name: Create the draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          7z a "SkinGrid-$GITHUB_REF_NAME-portable.zip" ./target/release/SkinGrid.exe
-          gh release create "$GITHUB_REF_NAME" --draft --generate-notes \
-            target/release/bundle/nsis/*-setup.exe \
-            "SkinGrid-$GITHUB_REF_NAME-portable.zip"
+        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes target/release/SkinGrid.exe
