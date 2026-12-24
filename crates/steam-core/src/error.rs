@@ -22,6 +22,8 @@ pub enum Error {
     LoginRequired,
     #[error("connexion à Steam annulée")]
     LoginCancelled,
+    #[error("Steam refuse à cette session l'accès à la famille")]
+    FamilyRefused,
     #[error("la session Steam appartient à un autre compte")]
     WrongAccount,
     #[error("ce compte ne fait partie d'aucune famille Steam")]
@@ -58,6 +60,7 @@ impl Error {
             Error::PrivateLibrary => "private_library",
             Error::LoginRequired => "login_required",
             Error::LoginCancelled => "login_cancelled",
+            Error::FamilyRefused => "family_refused",
             Error::WrongAccount => "wrong_account",
             Error::NoFamily => "no_family",
             Error::SteamNotFound => "steam_not_found",

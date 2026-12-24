@@ -35,7 +35,7 @@ impl Session {
     }
 }
 
-pub fn store_url() -> String {
+fn store_url() -> String {
     #[cfg(debug_assertions)]
     if let Ok(url) = std::env::var("STEAM_GRID_STORE_URL") {
         return url;

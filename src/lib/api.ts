@@ -91,6 +91,7 @@ const messages: Record<string, string> = {
   private_library:
     "La liste des jeux de ce compte est privée. Utilisez la clé de ce même compte, ou rendez les détails de jeu publics dans Steam.",
   login_required: "Connectez-vous à Steam pour voir les jeux de votre famille.",
+  family_refused: "Vous êtes connecté, mais Steam refuse de donner la liste de votre famille à l'app.",
   wrong_account: "Vous vous êtes connecté avec un autre compte que celui des réglages.",
   no_family: "Ce compte ne fait partie d'aucune famille Steam.",
   steam_not_found: "Steam est introuvable sur cet ordinateur.",

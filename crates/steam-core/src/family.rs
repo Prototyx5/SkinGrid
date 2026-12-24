@@ -4,10 +4,9 @@
 
 use crate::{
     api::{Game, SteamApi},
-    http, Error, Result,
+    Error, Result,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use reqwest::header;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -44,22 +43,10 @@ impl WebSession {
         self.expires > now + 60
     }
 
-    /// Demande à la boutique le jeton de l'API web.
-    pub async fn access_token(&self, store_url: &str) -> Result<String> {
-        let request = http::client()?
-            .get(format!("{store_url}/pointssummary/ajaxgetasyncconfig"))
-            .header(header::COOKIE, format!("{SESSION_COOKIE}={}%7C%7C{}", self.steam_id, self.jwt));
-        let response = http::send(request).await?;
-        if !response.status().is_success() {
-            return Err(Error::Status(response.status().as_u16()));
-        }
-        // Sans session valable, `data` est une liste vide.
-        let body: Value = http::json(response).await?;
-        body.pointer("/data/webapi_token")
-            .and_then(Value::as_str)
-            .filter(|token| !token.is_empty())
-            .map(str::to_owned)
-            .ok_or(Error::LoginRequired)
+    /// Jeton accepté par l'API web. Depuis décembre 2026, la boutique n'en fournit plus d'autre
+    /// que celui de son cookie de session.
+    pub fn access_token(&self) -> &str {
+        &self.jwt
     }
 }
 
@@ -100,7 +87,7 @@ pub async fn shared_games(api: &SteamApi, steam_id: &str) -> Result<Vec<FamilyGa
     let group: Group = api
         .get(
             "IFamilyGroupsService/GetFamilyGroupForUser/v1/",
-            &[("steamid", steam_id), ("include_family_group_response", "false")],
+            &[("include_family_group_response", "true")],
         )
         .await?;
     if group.family_groupid.is_empty() || group.family_groupid == "0" {
@@ -111,8 +98,7 @@ pub async fn shared_games(api: &SteamApi, steam_id: &str) -> Result<Vec<FamilyGa
             "IFamilyGroupsService/GetSharedLibraryApps/v1/",
             &[
                 ("family_groupid", &group.family_groupid),
-                ("steamid", steam_id),
-                ("include_own", "false"),
+                ("include_own", "true"),
                 ("include_excluded", "false"),
                 ("include_free", "false"),
                 ("language", "french"),
@@ -155,21 +141,12 @@ mod tests {
     fn session_is_read_from_the_cookie() {
         let session = WebSession::from_cookie(&cookie(4_000_000_000)).unwrap();
         assert_eq!(session.steam_id, "76561198000000001");
+        assert!(session.access_token().starts_with("e30.") && session.access_token().ends_with(".sig"));
         assert!(session.is_valid());
         assert!(!WebSession::from_cookie(&cookie(1_000)).unwrap().is_valid());
         for bad in ["", "1%7C%7Cabc", "deleted"] {
             assert!(WebSession::from_cookie(bad).is_none());
         }
-    }
-
-    #[tokio::test]
-    async fn token_comes_from_the_store() {
-        let session = WebSession::from_cookie(&cookie(4_000_000_000)).unwrap();
-        let (url, request) = serve("200 OK", r#"{"success":1,"data":{"webapi_token":"JETON"}}"#);
-        assert_eq!(session.access_token(&url).await.unwrap(), "JETON");
-        assert!(request.join().unwrap().contains("cookie: steamLoginSecure=76561198000000001%7C%7Ce30."));
-        let (url, _) = serve("200 OK", r#"{"success":1,"data":[]}"#);
-        assert!(matches!(session.access_token(&url).await, Err(Error::LoginRequired)));
     }
 
     #[tokio::test]

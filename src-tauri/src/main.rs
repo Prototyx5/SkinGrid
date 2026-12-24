@@ -119,14 +119,12 @@ async fn list_family(app: AppHandle, interactive: bool) -> Result<Vec<FamilyGame
         settings.family_connected = true;
         settings.save(&app)?;
     }
-    let games = async {
-        let token = session.access_token(&session::store_url()).await?;
-        let api = SteamApi::with_access_token(&token, &api_url())?;
-        family::shared_games(&api, &session.steam_id).await
-    }
-    .await;
+    let api = SteamApi::with_access_token(session.access_token(), &api_url())?;
+    let games = family::shared_games(&api, &session.steam_id).await;
     if matches!(games, Err(Error::LoginRequired)) {
+        // La session vient d'être vérifiée : redemander une connexion n'y changerait rien.
         session::forget(&app);
+        return Err(Error::FamilyRefused);
     }
     games
 }
