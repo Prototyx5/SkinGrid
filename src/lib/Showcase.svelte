@@ -42,6 +42,8 @@
 
   let query = $state("");
   let picked = $state.raw<Game>();
+  /** Change à chaque clic sur un jeu, même déjà affiché : ses images repartent du premier onglet. */
+  let visit = $state(0);
   let wide = $state(readFlag("wide_library", true));
   let choices = $state.raw<Record<number, Partial<Record<Slot, GridImage>>>>({});
 
@@ -84,6 +86,7 @@
 
   function select(game: Game) {
     picked = game;
+    visit++;
     notice = undefined;
   }
 
@@ -277,7 +280,9 @@
           <p class="notice" role={notice?.failed ? "alert" : "status"}>{notice?.text ?? ""}</p>
         </div>
       </div>
-      <Gallery game={selected} bind:filters {chosen} onchoose={choose} {onsettings} />
+      {#key `${selected.app_id} ${visit}`}
+        <Gallery game={selected} bind:filters {chosen} onchoose={choose} {onsettings} />
+      {/key}
     </main>
   {/if}
 </div>

@@ -179,12 +179,17 @@ impl SteamGridDb {
     }
 
     async fn non_empty(&self, endpoint: &str, app_ids: &[u32], filters: Filters) -> Result<Vec<u32>> {
+        // Ne compte que les formats affichés par l'app : les grids carrées n'ont pas d'emplacement.
+        let mut query = filters.query().to_vec();
+        if endpoint == "grids" {
+            query.push(("dimensions", "600x900,342x482,660x930,460x215,920x430"));
+        }
         let mut found = Vec::new();
         let mut batches = vec![app_ids];
         while let Some(batch) = batches.pop() {
             let ids: Vec<_> = batch.iter().map(u32::to_string).collect();
             let path = format!("{endpoint}/steam/{}", ids.join(","));
-            let body = self.get(&path, &filters.query()).await?;
+            let body = self.get(&path, &query).await?;
             if let [id] = batch {
                 // Pour un seul jeu, `data` contient directement les images.
                 found.extend(body.filter(|body| !body.data.is_empty()).map(|_| *id));
@@ -301,7 +306,7 @@ mod tests {
         let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
         assert_eq!(db.games_with_images(&[10, 20, 30], SAFE).await.unwrap(), [10, 20]);
         let requests = requests.join().unwrap();
-        assert!(requests[0].starts_with("GET /grids/steam/10,20,30?nsfw=false&types=static "));
+        assert!(requests[0].starts_with("GET /grids/steam/10,20,30?nsfw=false&types=static&dimensions=600x900%2C"));
         assert!(requests[1].starts_with("GET /heroes/steam/20,30?"));
     }
 

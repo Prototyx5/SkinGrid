@@ -1,10 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { errorMessage, listImages, type Filters, type Game, type GridImage, type Slot } from "./api";
+  import type { Filters, Game, GridImage, Slot } from "./api";
   import Icon from "./Icon.svelte";
   import Lightbox from "./Lightbox.svelte";
   import { isVideo } from "./media";
   import Media from "./Media.svelte";
+  import { SlotImages } from "./slot-images.svelte";
   import Switch from "./Switch.svelte";
 
   interface Props {
@@ -17,69 +18,51 @@
   }
   let { game, filters = $bindable(), chosen, onchoose, onsettings }: Props = $props();
 
-  const slots: { id: Slot; label: string; ratio: string; tile: string }[] = [
-    { id: "portrait", label: "Grid", ratio: "2 / 3", tile: "130px" },
-    { id: "landscape", label: "Grid horizontale", ratio: "460 / 215", tile: "220px" },
-    { id: "hero", label: "Hero", ratio: "1920 / 620", tile: "300px" },
-  ];
+  // L'ordre est celui des onglets et celui dans lequel on cherche le premier qui a des images.
+  // Le composant est recréé à chaque jeu ouvert : `game` ne change pas ici.
+  const slots = (
+    [
+      { id: "portrait", label: "Grid", ratio: "2 / 3", tile: "130px" },
+      { id: "landscape", label: "Grid horizontale", ratio: "460 / 215", tile: "220px" },
+      { id: "hero", label: "Hero", ratio: "1920 / 620", tile: "300px" },
+    ] as const
+  ).map((slot) => ({ ...slot, list: new SlotImages(untrack(() => game.app_id), slot.id) }));
 
-  let slot = $state(slots[0]);
   let zoomed = $state<number>();
-  let images = $state.raw<GridImage[]>([]);
-  let page = 0;
-  let hasMore = $state(false);
-  let loading = $state(false);
-  let error = $state("");
-  // Une réponse qui arrive après un changement de jeu ou de filtre est ignorée.
-  let request = 0;
-
-  async function load(appId: number, slotId: Slot, wanted: Filters, next = 0) {
-    const current = ++request;
-    const previous = next === 0 ? [] : images;
-    if (next === 0) {
-      images = [];
-      hasMore = false;
-    }
-    loading = true;
-    error = "";
-    try {
-      const result = await listImages(appId, slotId, wanted, next);
-      if (current !== request) return;
-      const known = new Set(previous.map((image) => image.id));
-      images = [...previous, ...result.images.filter((image) => !known.has(image.id))];
-      hasMore = result.has_more;
-      page = next;
-    } catch (e) {
-      if (current === request) error = errorMessage(e);
-    } finally {
-      if (current === request) loading = false;
-    }
-  }
-
-  const loadPage = (next: number) => load(game.app_id, slot.id, $state.snapshot(filters), next);
+  /** Onglet demandé par la personne. Il cède la place s'il est vide. */
+  let wanted = $state<(typeof slots)[number]>();
+  const slot = $derived(
+    wanted && !wanted.list.empty ? wanted : (slots.find(({ list }) => !list.empty) ?? slots[0]),
+  );
+  const list = $derived(slot.list);
 
   /** Un second clic sur l'image choisie revient à l'image d'origine. */
   const choose = (image: GridImage) =>
     onchoose(slot.id, image.id === chosen[slot.id]?.id ? undefined : image);
 
   $effect(() => {
-    const args = [game.app_id, slot.id, $state.snapshot(filters)] as const;
-    untrack(() => load(...args));
+    const current = $state.snapshot(filters);
+    untrack(() => slots.forEach(({ list }) => list.restart(current)));
   });
 </script>
 
 <div class="bar">
   <div class="tabs slots" role="group" aria-label="Type d'image">
     {#each slots as option (option.id)}
-      <button aria-pressed={slot.id === option.id} onclick={() => (slot = option)}>{option.label}</button>
+      <button
+        aria-pressed={slot.id === option.id}
+        disabled={option.list.empty}
+        title={option.list.empty ? "Aucune image avec ces filtres" : undefined}
+        onclick={() => (wanted = option)}>{option.label}</button
+      >
     {/each}
   </div>
   <Switch bind:checked={filters.nsfw_only} label="NSFW uniquement" />
   <Switch bind:checked={filters.animated} label="Images animées" />
 </div>
 
-<section class="results" style:--tile={slot.tile} aria-label="Images proposées" aria-busy={loading}>
-  {#each images as image, index (image.id)}
+<section class="results" style:--tile={slot.tile} aria-label="Images proposées" aria-busy={list.loading}>
+  {#each list.images as image, index (image.id)}
     <div class="tile" style:aspect-ratio={slot.ratio}>
       <button
         class="pick"
@@ -98,25 +81,25 @@
     </div>
   {/each}
   <div class="message">
-    {#if error}
-      <p role="alert">{error}</p>
+    {#if list.error}
+      <p role="alert">{list.error}</p>
       <div class="row">
-        <button class="pill" onclick={() => loadPage(images.length ? page + 1 : 0)}>Réessayer</button>
+        <button class="pill" onclick={() => list.more()}>Réessayer</button>
         <button class="pill" onclick={onsettings}>Réglages</button>
       </div>
-    {:else if loading}
+    {:else if list.loading}
       <p role="status">Chargement des images…</p>
-    {:else if !images.length}
-      <p role="status">Aucune image ne correspond à ces filtres pour ce jeu.</p>
-    {:else if hasMore}
-      <button class="pill" onclick={() => loadPage(page + 1)}>Afficher plus d'images</button>
+    {:else if list.empty}
+      <p role="status">SteamGridDB n'a aucune image pour ce jeu avec ces filtres.</p>
+    {:else if list.hasMore}
+      <button class="pill" onclick={() => list.more()}>Afficher plus d'images</button>
     {/if}
   </div>
 </section>
 
 {#if zoomed !== undefined}
   <Lightbox
-    {images}
+    images={list.images}
     start={zoomed}
     chosenId={chosen[slot.id]?.id}
     onchoose={(image) => onchoose(slot.id, image)}

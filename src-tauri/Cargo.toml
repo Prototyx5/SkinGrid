@@ -1,6 +1,6 @@
 [package]
 name = "steam-grid"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2021"
 description = "Choisir les images de sa bibliothèque Steam"
 

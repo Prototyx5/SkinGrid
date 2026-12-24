@@ -9,7 +9,7 @@ const KEEP_DAYS = { found: 30, missing: 7 };
 type Saved = [appId: number, found: 0 | 1, day: number][];
 
 const today = () => Math.floor(Date.now() / DAY);
-const storageKey = (filters: Filters) => `coverage ${filters.nsfw_only} ${filters.animated}`;
+const storageKey = (filters: Filters) => `games-with-images ${filters.nsfw_only} ${filters.animated}`;
 
 function read(key: string): Saved {
   try {
