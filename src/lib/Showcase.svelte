@@ -179,15 +179,15 @@
   const apply = () =>
     run("apply", async () => {
       const id = selected.app_id;
-      const images = chosen;
+      const images: Images = Object.fromEntries(Object.entries(chosen).filter(([, image]) => image));
       await applyImages(id, selection);
       applied = { ...applied, [id]: { ...applied[id], ...images } };
       // Une autre image a pu être choisie pendant l'envoi : elle reste à appliquer.
-      const later = Object.entries(choices[id] ?? {}).filter(([slot, image]) => image !== images[slot as Slot]);
+      const later = Object.entries(choices[id] ?? {}).filter(([slot, image]) => image && image !== images[slot as Slot]);
       choices = { ...choices, [id]: Object.fromEntries(later) };
-      done = id === selected.app_id;
+      done = id === selected.app_id && !later.length;
       await customs.load();
-      return t.game.applied;
+      return done ? t.game.applied : undefined;
     });
 
   const save = () =>
