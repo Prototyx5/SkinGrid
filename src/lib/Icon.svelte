@@ -11,11 +11,31 @@
     small: "M4 4h4v4H4zM10 4h4v4h-4zM16 4h4v4h-4zM4 10h4v4H4zM10 10h4v4h-4zM16 10h4v4h-4zM4 16h4v4H4zM10 16h4v4h-4zM16 16h4v4h-4z",
     large: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     download: "M12 4v11M7 11l5 5 5-5M5 20h14",
+    apply: "M3 4h18v13H3zM8 21h8M12 7v6M9.5 10.5L12 13l2.5-2.5",
+    refresh: "M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5",
+    settings: "M18.8 10.3L21.5 10.6L21.5 13.4L18.8 13.7L18.0 15.6L19.7 17.7L17.7 19.7L15.6 18.0L13.7 18.8L13.4 21.5L10.6 21.5L10.3 18.8L8.4 18.0L6.3 19.7L4.3 17.7L6.0 15.6L5.2 13.7L2.5 13.4L2.5 10.6L5.2 10.3L6.0 8.4L4.3 6.3L6.3 4.3L8.4 6.0L10.3 5.2L10.6 2.5L13.4 2.5L13.7 5.2L15.6 6.0L17.7 4.3L19.7 6.3L18.0 8.4zM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    close: "M6 6l12 12M18 6L6 18",
+    external: "M13 4h7v7M20 4l-9 9M18 14v6H4V6h6",
+    folder: "M3 6h6l2 2.5h10V19H3z",
+    trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+    save: "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6",
+    down: "M6 9l6 6 6-6",
+    add: "M12 5v14M5 12h14",
+    user: "M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c0-4 3.5-6 8-6s8 2 8 6",
+    signOut: "M10 4H4v16h6M15 8l4 4-4 4M19 12H9",
+    show: "M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
+    hide: "M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12M4 20L20 4",
+    pause: "M8 5v14M16 5v14",
+    play: "M7 5l12 7-12 7z",
+    clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3.5 2",
+    warning: "M12 4L2.5 20h19zM12 10v5M12 17.5v.1",
+    spinner: "M12 3a9 9 0 1 0 9 9",
   };
   let { name }: { name: keyof typeof paths } = $props();
 </script>
 
 <svg
+  class={{ spin: name === "spinner" }}
   width="18"
   height="18"
   viewBox="0 0 24 24"
@@ -32,5 +52,13 @@
 <style>
   svg {
     flex: none;
+  }
+  .spin {
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      rotate: 1turn;
+    }
   }
 </style>

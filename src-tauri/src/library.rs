@@ -1,6 +1,6 @@
 //! Commandes qui lisent et écrivent les images : dans Steam ou dans un dossier.
 
-use crate::settings::Settings;
+use crate::{links::SavedFolder, settings::Settings};
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
@@ -8,7 +8,7 @@ use std::{
 };
 use steam_core::{
     accounts,
-    artwork::{Artwork, CustomImage, SteamLibrary},
+    artwork::{self, Artwork, CustomImage, Removal, SteamLibrary},
     steamgriddb::Slot,
     Error, Language, Result,
 };
@@ -63,7 +63,7 @@ fn storage(error: impl ToString) -> Error {
     Error::Storage(error.to_string())
 }
 
-fn library(app: &AppHandle) -> Result<SteamLibrary> {
+pub fn library(app: &AppHandle) -> Result<SteamLibrary> {
     let steam = accounts::steam_path().ok_or(Error::SteamNotFound)?;
     let steam_id = Settings::load(app).steam_id.ok_or(Error::InvalidSteamId)?;
     SteamLibrary::open(&steam, &steam_id, &app.path().app_data_dir().map_err(storage)?)
@@ -142,6 +142,37 @@ pub fn take_off_images(app: AppHandle, places: Vec<Place>) -> Result<()> {
     places.iter().try_for_each(|place| library.take_off(place.app_id, place.slot))
 }
 
+/// Efface les images retirées la dernière fois : l'annulation ne vaut que tant que l'app est ouverte.
+pub fn purge_removed(app: &AppHandle) -> Result<()> {
+    let _files = files();
+    artwork::purge_removed(&app.path().app_data_dir().map_err(storage)?)
+}
+
+/// Retire des images de Steam, qui reprend celles d'origine.
+#[tauri::command(async)]
+pub fn remove_images(app: AppHandle, places: Vec<Place>) -> Result<Removal> {
+    let library = library(&app)?;
+    let _files = files();
+    let places: Vec<_> = places.iter().map(|place| (place.app_id, place.slot)).collect();
+    library.remove_images(&places)
+}
+
+/// Retire les images personnalisées de tous les jeux Steam.
+#[tauri::command(async)]
+pub fn reset_images(app: AppHandle) -> Result<Removal> {
+    let library = library(&app)?;
+    let _files = files();
+    library.reset()
+}
+
+/// Remet dans Steam les images du dernier retrait.
+#[tauri::command(async)]
+pub fn undo_removal(app: AppHandle) -> Result<()> {
+    let library = library(&app)?;
+    let _files = files();
+    library.undo_removal()
+}
+
 #[tauri::command]
 pub async fn apply_images(app: AppHandle, app_id: u32, choices: Vec<Choice>) -> Result<()> {
     let library = library(&app)?;
@@ -177,6 +208,7 @@ pub async fn save_images(
     for (slot, artwork) in download_all(choices).await? {
         artwork.save_to(&folder, &game, label(slot, language))?;
     }
+    app.state::<SavedFolder>().set(&folder);
     Ok(Some(folder))
 }
 

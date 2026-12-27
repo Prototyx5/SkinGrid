@@ -4,11 +4,15 @@ import {
   errorMessage,
   getPreferences,
   keepImages,
+  removeImages,
+  resetImages,
   setKeepImages,
   SLOTS,
   takeOffImages,
+  undoRemoval,
   type CustomImage,
   type Place,
+  type Removal,
   type Slot,
 } from "./api";
 
@@ -25,9 +29,27 @@ export class Customs {
   /** Images que Steam avait perdues et que l'app vient de remettre. */
   putBack = $state.raw<Place[]>([]);
 
+  /** Dernier retrait, que la personne peut encore annuler. */
+  removal = $state.raw<Removal & { game?: string; slots?: Slot[] }>();
+  removalError = $state("");
+  removing = $state(false);
+
   get count() {
     return this.#images.size;
   }
+
+  /** Ce que la remise à zéro retirerait, et ce qu'elle laisserait. */
+  summary = $derived.by(() => {
+    const all = [...this.#images.values()];
+    const images = all.filter((image) => !image.non_steam);
+    return {
+      total: images.length,
+      games: new Set(images.map((image) => image.app_id)).size,
+      slots: SLOTS.map((slot) => ({ slot, count: images.filter((image) => image.slot === slot).length })),
+      fromElsewhere: images.filter((image) => !image.restorable).length,
+      nonSteam: all.length - images.length,
+    };
+  });
 
   async #read() {
     try {
@@ -77,9 +99,40 @@ export class Customs {
     await this.#read();
   }
 
+  async #change(action: () => Promise<typeof this.removal>) {
+    if (this.removing) return;
+    this.removing = true;
+    this.removalError = "";
+    try {
+      this.removal = await action();
+    } catch (e) {
+      this.removalError = errorMessage(e);
+    } finally {
+      await this.#read();
+      this.removing = false;
+    }
+  }
+
+  /** Retire les images d'un jeu pour ces emplacements. */
+  remove = (appId: number, game: string, slots: Slot[]) =>
+    this.#change(async () => ({
+      ...(await removeImages(slots.map((slot) => ({ app_id: appId, slot })))),
+      game,
+      slots,
+    }));
+
+  reset = () => this.#change(resetImages);
+
+  undoRemoval = () =>
+    this.#change(async () => {
+      await undoRemoval();
+      return undefined;
+    });
+
   has = (appId: number, slot: Slot) => this.#images.has(key(appId, slot));
   changed = (appId: number) => SLOTS.some((slot) => this.has(appId, slot));
-  restorable = (appId: number) => SLOTS.some((slot) => this.#images.get(key(appId, slot))?.restorable);
+  slots = (appId: number) => SLOTS.filter((slot) => this.has(appId, slot));
+  hadPrevious = (appId: number) => SLOTS.some((slot) => this.#images.get(key(appId, slot))?.had_previous);
 
   url(appId: number, slot: Slot): string | undefined {
     const image = this.#images.get(key(appId, slot));

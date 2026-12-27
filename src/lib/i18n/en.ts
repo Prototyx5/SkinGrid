@@ -1,3 +1,5 @@
+import type { Removal, Slot } from "../api";
+
 /** Textes de référence : le français doit fournir exactement les mêmes clés. */
 export const en = {
   retry: "Try again",
@@ -6,6 +8,8 @@ export const en = {
   settings: "Settings",
   version: (version: string) => `Version ${version}`,
   loadingLibrary: "Loading your library…",
+
+  linkFailed: (target: string) => ` Couldn't open ${target}.`,
 
   slots: { portrait: "Grid", landscape: "Horizontal grid", hero: "Hero" },
 
@@ -16,7 +20,7 @@ export const en = {
     family: "Family",
     refresh: "Refresh",
     refreshing: "Refreshing…",
-    source: "Images are provided by SteamGridDB.",
+    source: "Images are provided by [SteamGridDB](https://www.steamgriddb.com/).",
     about: "Where do the images come from?",
   },
 
@@ -34,6 +38,8 @@ export const en = {
     without: { portrait: "No custom grid", landscape: "No custom horizontal grid", hero: "No custom hero" },
     searching: "Looking for games that have images…",
     noMatch: "No games found",
+    clearFilters: "Clear search and filters",
+    pending: "Image chosen, not applied yet",
     noGames: "This account doesn't own any games.",
     noFamilyGames: "Your family doesn't share any other games.",
   },
@@ -47,16 +53,18 @@ export const en = {
 
   game: {
     chosenGrid: "Chosen grid",
-    apply: "Apply in Steam",
+    apply: (count: number) => (count > 1 ? `Apply ${count} images` : "Apply in Steam"),
+    inSteam: "Applied in Steam",
+    preview: "Preview",
+    pending: (slots: string[]) => `Not in Steam yet: ${slots.join(", ")}.`,
     applying: "Applying…",
     applied: "Applied. Restart Steam if the image doesn't show up.",
     download: "Download",
     downloading: "Downloading…",
-    downloaded: (folder: string) => `Saved in ${folder}`,
-    restore: "Undo changes",
-    restoring: "Undoing…",
+    downloaded: (folder: string) => `Saved in [${folder}](folder:saved)`,
+    restore: "Put back my previous images",
     restored: "The previous images are back. Restart Steam if they don't show up.",
-    chooseFirst: "Choose an image below first",
+    chooseFirst: "Choose an image below, then apply it in Steam.",
   },
 
   images: {
@@ -69,6 +77,8 @@ export const en = {
     small: "Small images",
     large: "Large images",
     current: "In Steam now",
+    chosen: "Chosen",
+    remove: (slot: string) => `Remove from Steam: ${slot}`,
     keepCurrent: "Keep the image that is in Steam now",
     image: (number: number, author?: string | null) => `Image ${number}${author ? `, by ${author}` : ""}`,
     by: (author: string, size: string) => `By ${author}, ${size}`,
@@ -98,10 +108,12 @@ export const en = {
     account: "Steam account",
     accountHint: "Profile address or SteamID64",
     steamKey: "Steam key",
-    steamKeyHelp: "Create one at steamcommunity.com/dev/apikey",
+    steamKeyHelp: "Create one at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey)",
     gridKey: "SteamGridDB key",
-    gridKeyHelp: "Create one on steamgriddb.com, under Preferences, then API. You need it to choose images.",
+    gridKeyHelp: "Create one on [steamgriddb.com, under Preferences, then API](https://www.steamgriddb.com/profile/preferences/api). You need it to choose images.",
     saved: "Already saved",
+    showKey: "Show the key",
+    hideKey: "Hide the key",
     checking: "Checking…",
     show: "Show my games",
     save: "Save",
@@ -115,11 +127,98 @@ export const en = {
     keepHelp:
       "The app keeps a copy of your custom images. If Steam loses one, the app puts it back the next time you open it.",
     found: (count: number, folder: string) =>
-      `${count === 1 ? "1 custom image" : `${count} custom images`} found in ${folder}`,
+      `${count === 1 ? "1 custom image" : `${count} custom images`} found in [${folder}](folder:steam)`,
     tour: "Guided tour",
     tourHelp: "See again how the app works, in one minute.",
     startTour: "Start the tour",
     connection: "Account and keys",
+  },
+
+  removal: {
+    open: "Remove",
+    removing: "Removing…",
+    explain: "The game goes back to Steam's original image. You can undo this.",
+    all: (count: number) => `All ${count} images`,
+    undo: "Undo removal",
+    message: ({ removed, failed, game, slots = [] }: Removal & { game?: string; slots?: Slot[] }): string =>
+      [
+        removed &&
+          (game && !failed
+            ? `${game}: ${slots.map((slot) => en.slots[slot]).join(", ")} removed from Steam.`
+            : `${removed === 1 ? "1 image" : `${removed} images`} removed from Steam.`),
+        removed && "Restart Steam if you still see the old images.",
+        failed && `${failed === 1 ? "1 image" : `${failed} images`} couldn't be removed. Close Steam, then try again.`,
+        !removed && !failed && "There was nothing left to remove.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+  },
+
+  reset: {
+    open: "Remove all my images",
+    nothing: "No custom images to remove.",
+    title: (count: number) => `Remove ${count === 1 ? "1 image" : `${count} images`} from Steam?`,
+    explain: (games: number) =>
+      `${games === 1 ? "1 game goes back to its" : `${games} games go back to their`} original images. This will be removed:`,
+    fromElsewhere: (count: number) =>
+      `${count === 1 ? "1 of these images wasn't" : `${count} of these images weren't`} added by SkinGrid, but by another tool or by hand.`,
+    nonSteam: (count: number) =>
+      `${count === 1 ? "1 image stays in place: its game was added to Steam by hand and has" : `${count} images stay in place: their games were added to Steam by hand and have`} no original image.`,
+    undo: "You can undo this as long as SkinGrid stays open. After that, the images are deleted for good.",
+    confirm: (count: number) => `Remove ${count === 1 ? "1 image" : `${count} images`}`,
+  },
+
+  guide: {
+    finish: "I have my key",
+    pause: "Pause the animation",
+    play: "Play the animation",
+    steam: {
+      title: "Get your Steam key",
+      steps: [
+        [
+          "Open the key page",
+          "Go to [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) and sign in with the Steam account that owns your library.",
+        ],
+        [
+          "Fill in the form",
+          "For the domain name, just type localhost. Accept the terms, then register. If Steam denies access, your account may be limited: it needs at least $5 of purchases.",
+        ],
+        [
+          "Confirm on your phone",
+          "Steam asks you to confirm in its mobile app, so Steam Guard must be turned on on your phone.",
+        ],
+        ["Copy the key", "The page shows a series of 32 letters and digits. Copy all of it, and don't share it with anyone."],
+        ["Paste it in SkinGrid", "Paste the key in the Steam key field, then save. SkinGrid checks that it works."],
+      ],
+    },
+    grid: {
+      title: "Get your SteamGridDB key",
+      steps: [
+        [
+          "Sign in to SteamGridDB",
+          "Go to [steamgriddb.com](https://www.steamgriddb.com/) and sign in with your Steam account. It's free.",
+        ],
+        [
+          "Create a key",
+          "Open [Preferences, then API](https://www.steamgriddb.com/profile/preferences/api), and create a key if the page doesn't show one yet.",
+        ],
+        ["Copy the key", "Copy all of it, and don't share it with anyone."],
+        ["Paste it in SkinGrid", "Paste the key in the SteamGridDB key field, then save. SkinGrid checks that it works."],
+      ],
+    },
+    scene: {
+      signIn: "Sign in with Steam",
+      signedIn: "Signed in",
+      domain: "Domain name",
+      terms: "I accept the terms",
+      register: "Register",
+      newKey: "New key",
+      confirm: "Confirm",
+      create: "Create a key",
+      copied: "Copied",
+      steamKey: "Steam key",
+      gridKey: "SteamGridDB key",
+    },
   },
 
   putBack: {
@@ -160,7 +259,7 @@ export const en = {
       ],
       filters: ["Filters", "Show NSFW images only, or hide animated images."],
       results: ["Choose an image", "Click an image to choose it. The magnifying glass shows it full size."],
-      actions: ["Use your images", "Apply them in Steam or download them. After applying, you can undo your changes."],
+      actions: ["Use your images", "Apply them in Steam or download them. The Remove button brings the original images back."],
       settings: ["Settings", "Change the language, or let the app put your images back if Steam loses them."],
     } satisfies Record<string, [title: string, text: string]>,
   },

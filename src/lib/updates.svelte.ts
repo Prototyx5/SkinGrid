@@ -7,17 +7,22 @@ class Updates {
   dismissed = $state(false);
   checking = $state(false);
   checked = $state(false);
-  error = $state("");
+  #failure = $state.raw<unknown>();
+
+  /** Traduit au moment de l'afficher : la recherche commence avant que la langue soit connue. */
+  get error() {
+    return this.#failure === undefined ? "" : errorMessage(this.#failure);
+  }
 
   async check() {
     if (this.checking) return;
     this.checking = true;
-    this.error = "";
+    this.#failure = undefined;
     try {
       this.available = (await checkUpdate()) ?? undefined;
       this.checked = true;
     } catch (e) {
-      this.error = errorMessage(e);
+      this.#failure = e;
     } finally {
       this.checking = false;
     }

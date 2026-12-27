@@ -1,10 +1,13 @@
 <script lang="ts">
   import { getVersion } from "@tauri-apps/api/app";
   import { onMount } from "svelte";
-  import { errorMessage, getSetup, openUpdate, setLanguage, type Game } from "./api";
+  import { errorMessage, getSetup, openLink, setLanguage, type Game } from "./api";
   import ConnectionForm from "./ConnectionForm.svelte";
   import type { Customs } from "./customs.svelte";
   import { i18n, languages, type Language } from "./i18n/index.svelte";
+  import Icon from "./Icon.svelte";
+  import LinkedText from "./LinkedText.svelte";
+  import ResetImages from "./ResetImages.svelte";
   import Switch from "./Switch.svelte";
   import { updates } from "./updates.svelte";
 
@@ -20,6 +23,7 @@
   let dialog: HTMLDialogElement;
   let error = $state("");
   let saving = $state(false);
+  let resetting = $state(false);
 
   async function attempt(action: () => Promise<void>) {
     error = "";
@@ -45,7 +49,7 @@
 <dialog bind:this={dialog} {onclose} aria-labelledby="settings-title">
   <div class="heading">
     <h2 id="settings-title">{i18n.t.settings}</h2>
-    <button class="pill" onclick={() => dialog.close()}>{i18n.t.close}</button>
+    <button class="pill" onclick={() => dialog.close()}><Icon name="close" />{i18n.t.close}</button>
   </div>
   {#if error}<p role="alert">{error}</p>{/if}
 
@@ -66,7 +70,29 @@
       label={t.keep}
     />
     <small>{t.keepHelp}</small>
-    <small class="folder">{customs.error || t.found(customs.count, customs.folder)}</small>
+    <small class="folder">
+      {#if customs.error}{customs.error}{:else}<LinkedText text={t.found(customs.count, customs.folder)} />{/if}
+    </small>
+    {#if !customs.error}
+      <button
+        class="pill danger"
+        disabled={!customs.summary.total || customs.removing}
+        onclick={() => (resetting = true)}><Icon name="trash" />{i18n.t.reset.open}</button
+      >
+      {#if customs.removalError}<p role="alert">{customs.removalError}</p>{/if}
+      <div role="status" class="removal">
+        {#if customs.removal}
+          <small>{i18n.t.removal.message(customs.removal)}</small>
+          {#if customs.removal.removed}
+            <button class="pill" disabled={customs.removing} onclick={customs.undoRemoval}>
+              <Icon name="undo" />{i18n.t.removal.undo}
+            </button>
+          {/if}
+        {:else if !customs.summary.total}
+          <small>{i18n.t.reset.nothing}</small>
+        {/if}
+      </div>
+    {/if}
   </section>
 
   <section>
@@ -77,7 +103,7 @@
       onclick={() => {
         dialog.close();
         ontour();
-      }}>{t.startTour}</button
+      }}><Icon name="play" />{t.startTour}</button
     >
   </section>
 
@@ -86,7 +112,9 @@
     {#if updates.available}
       <p>{i18n.t.update.available(updates.available.version)}</p>
       <small>{i18n.t.update.help}</small>
-      <button class="pill primary" onclick={() => attempt(() => openUpdate(updates.available!.url))}>{i18n.t.update.download}</button>
+      <button class="pill primary" onclick={() => attempt(() => openLink(updates.available!.url))}>
+        <Icon name="external" />{i18n.t.update.download}
+      </button>
     {:else}
       {#await getVersion() then version}<small>{i18n.t.version(version)}</small>{/await}
       {#if updates.error}
@@ -94,8 +122,8 @@
       {:else if updates.checked}
         <small role="status">{i18n.t.update.latest}</small>
       {/if}
-      <button class="pill" disabled={updates.checking} onclick={() => updates.check()}>
-        {updates.checking ? i18n.t.update.checking : i18n.t.update.check}
+      <button class="pill" disabled={updates.checking} aria-busy={updates.checking} onclick={() => updates.check()}>
+        <Icon name={updates.checking ? "spinner" : "refresh"} />{updates.checking ? i18n.t.update.checking : i18n.t.update.check}
       </button>
     {/if}
   </section>
@@ -103,12 +131,13 @@
   <section>
     <h3>{t.connection}</h3>
     {#await getSetup() then setup}
-      <ConnectionForm {setup} submitLabel={i18n.t.connection.save} {onsaved} />
+      <ConnectionForm {setup} submitLabel={i18n.t.connection.save} submitIcon="save" {onsaved} />
     {:catch e}
       <p role="alert">{errorMessage(e)}</p>
     {/await}
   </section>
 </dialog>
+{#if resetting}<ResetImages {customs} onclose={() => (resetting = false)} />{/if}
 
 <style>
   dialog {
@@ -150,6 +179,11 @@
   }
   section > :global(form) {
     justify-self: stretch;
+  }
+  .removal {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
   }
   .folder {
     overflow-wrap: anywhere;

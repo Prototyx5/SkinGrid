@@ -4,7 +4,7 @@
   import {
     applyImages,
     errorMessage,
-    openUpdate,
+    openLink,
     restoreImages,
     saveImages,
     SLOTS,
@@ -25,7 +25,9 @@
   import Gallery from "./Gallery.svelte";
   import Icon from "./Icon.svelte";
   import Library from "./Library.svelte";
+  import LinkedText from "./LinkedText.svelte";
   import Media from "./Media.svelte";
+  import RemoveMenu from "./RemoveMenu.svelte";
   import { readChoice, readFlag, readNumber, writeChoice, writeFlag, writeNumber } from "./preferences";
   import { normalize } from "./search";
   import Settings from "./Settings.svelte";
@@ -79,7 +81,11 @@
     writeNumber("library_width", value);
   }
 
-  let choices = $state.raw<Record<number, Partial<Record<Slot, GridImage>>>>({});
+  type Images = Partial<Record<Slot, GridImage>>;
+  /** Images choisies pour chaque jeu, pas encore dans Steam. */
+  let choices = $state.raw<Record<number, Images>>({});
+  /** Images que l'app a posées dans Steam depuis son ouverture. */
+  let applied = $state.raw<Record<number, Images>>({});
 
   let filters = $state<Filters>({
     nsfw_only: readFlag("nsfw_only", false),
@@ -117,10 +123,20 @@
   const selected = $derived(picked ?? games[0]);
   const chosen = $derived(choices[selected?.app_id] ?? {});
 
+  const chosenSlots = $derived(SLOTS.filter((slot) => chosen[slot]));
+  /** Image posée par l'app, si elle est toujours dans Steam. */
+  const inSteam = (slot: Slot) =>
+    customs.has(selected.app_id, slot) ? applied[selected.app_id]?.[slot] : undefined;
+
   const customHero = $derived(selected && customs.url(selected.app_id, "hero"));
-  const selection = $derived<Choice[]>(
-    Object.entries(chosen).flatMap(([slot, image]) => (image ? [{ slot: slot as Slot, url: image.url }] : [])),
-  );
+  const listChoices = (find: (slot: Slot) => GridImage | undefined): Choice[] =>
+    SLOTS.flatMap((slot) => {
+      const url = find(slot)?.url;
+      return url ? [{ slot, url }] : [];
+    });
+  const selection = $derived(listChoices((slot) => chosen[slot]));
+  /** Une image déjà appliquée peut encore être téléchargée. */
+  const savable = $derived(selected ? listChoices((slot) => chosen[slot] ?? inSteam(slot)) : []);
 
   function show(value: "mine" | "family") {
     source = value;
@@ -131,6 +147,7 @@
     picked = game;
     visit++;
     notice = undefined;
+    done = false;
   }
 
   function refresh() {
@@ -156,16 +173,26 @@
     if (game === selected.app_id) notice = result;
   }
 
+  /** L'image vient d'être appliquée et rien d'autre n'a été choisi depuis. */
+  let done = $state(false);
+
   const apply = () =>
     run("apply", async () => {
-      await applyImages(selected.app_id, selection);
+      const id = selected.app_id;
+      const images = chosen;
+      await applyImages(id, selection);
+      applied = { ...applied, [id]: { ...applied[id], ...images } };
+      // Une autre image a pu être choisie pendant l'envoi : elle reste à appliquer.
+      const later = Object.entries(choices[id] ?? {}).filter(([slot, image]) => image !== images[slot as Slot]);
+      choices = { ...choices, [id]: Object.fromEntries(later) };
+      done = id === selected.app_id;
       await customs.load();
       return t.game.applied;
     });
 
   const save = () =>
     run("save", async () => {
-      const folder = await saveImages(selected.name, selection);
+      const folder = await saveImages(selected.name, savable);
       return folder ? t.game.downloaded(folder) : undefined;
     });
 
@@ -174,11 +201,32 @@
       const id = selected.app_id;
       await restoreImages(id);
       choices = { ...choices, [id]: {} };
+      applied = { ...applied, [id]: {} };
+      done = false;
       await customs.load();
       return t.game.restored;
     });
 
-  const hint = $derived(selection.length ? undefined : t.game.chooseFirst);
+  async function remove(slots: Slot[]) {
+    notice = undefined;
+    done = false;
+    await customs.remove(selected.app_id, selected.name, slots);
+  }
+
+  const filtering = $derived(onlyCovered || changes !== "all" || query.trim() !== "");
+  function clearFilters() {
+    query = "";
+    onlyCovered = false;
+    changes = "all";
+  }
+
+  let searchField: HTMLInputElement;
+  /** Ctrl+F mène à la recherche de jeux plutôt qu'à celle du navigateur intégré. */
+  function shortcut(event: KeyboardEvent) {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "f") return;
+    event.preventDefault();
+    if (!document.querySelector("dialog[open]")) searchField.select();
+  }
 
   const checkCoverage = () =>
     coverage.check(
@@ -223,10 +271,11 @@
   function choose(slot: Slot, image: GridImage | undefined) {
     choices = { ...choices, [selected.app_id]: { ...chosen, [slot]: image } };
     notice = undefined;
+    done = false;
   }
 </script>
 
-<svelte:window bind:innerWidth={windowWidth} />
+<svelte:window bind:innerWidth={windowWidth} onkeydown={shortcut} />
 
 <div class={["showcase", { wide }]} style:--library="{libraryWidth}px">
   <div class="backdrop" aria-hidden="true">
@@ -247,7 +296,7 @@
     <Brand />
     <label>
       <Icon name="search" />
-      <input type="search" bind:value={query} placeholder={t.header.search} aria-label={t.header.search} />
+      <input type="search" bind:this={searchField} bind:value={query} placeholder={t.header.search} aria-label={t.header.search} />
     </label>
     <div class="tabs" role="group" aria-label={t.header.library} data-tour="source">
       <button aria-pressed={source === "mine"} onclick={() => show("mine")}>{t.header.mine}</button>
@@ -256,10 +305,12 @@
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="actions">
       <Help label={t.header.about} text={t.header.source} />
-      <button class="pill" onclick={refresh} disabled={loading}>
-        {loading ? t.header.refreshing : t.header.refresh}
+      <button class="pill" onclick={refresh} disabled={loading} aria-busy={loading}>
+        <Icon name={loading ? "spinner" : "refresh"} />{loading ? t.header.refreshing : t.header.refresh}
       </button>
-      <button class="pill" data-tour="settings" onclick={() => (settings = true)}>{t.settings}</button>
+      <button class="pill" data-tour="settings" onclick={() => (settings = true)}>
+        <Icon name="settings" />{t.settings}
+      </button>
     </div>
   </header>
 
@@ -269,6 +320,7 @@
     games={visible}
     {selected}
     {wide}
+    pending={(game) => Object.values(choices[game.app_id] ?? {}).some(Boolean)}
     customCover={(game) => customs.url(game.app_id, "portrait")}
     onlogout={source === "family" && family.games && !family.busy ? () => family.logOut() : undefined}
     onselect={select}
@@ -287,7 +339,7 @@
       {#if changes !== "all" && customs.error}<span role="alert">{customs.error}</span>{/if}
       {#if coverage.error}
         <span role="alert">{coverage.error}</span>
-        <button class="pill" onclick={checkCoverage}>{t.retry}</button>
+        <button class="pill" onclick={checkCoverage}><Icon name="refresh" />{t.retry}</button>
       {:else if coverage.remaining}
         <span role="status">{t.library.toCheck(i18n.number(coverage.remaining))}</span>
       {/if}
@@ -303,13 +355,18 @@
               ? t.library.noGames
               : t.library.noFamilyGames}
         </p>
+        {#if listed.length && filtering && !coverage.remaining}
+          <button class="pill" onclick={clearFilters}><Icon name="close" />{t.library.clearFilters}</button>
+        {/if}
       {:else if family.busy}
         <p role="status">{t.family.loading}</p>
       {:else}
         <div class="connect">
           {#if family.error}<p role="alert">{family.error}</p>{/if}
           <p>{t.family.invite}</p>
-          <button class="pill primary" onclick={() => family.load(true)}>{t.family.logIn}</button>
+          <button class="pill primary" onclick={() => family.load(true)}>
+            <Icon name="user" />{t.family.logIn}
+          </button>
         </div>
       {/if}
     {/snippet}
@@ -340,23 +397,56 @@
               custom={customs.url(selected.app_id, "portrait")}
             />
           {/if}
+          {#if chosen.portrait}<span class="preview">{t.game.preview}</span>{/if}
         </div>
         <div class="text">
           <h1 title={selected.name}>{selected.name}</h1>
           <div class="row" data-tour="actions">
-            <button class="pill primary" disabled={!selection.length || !!working} title={hint} onclick={apply}>
-              <Icon name="check" />{working === "apply" ? t.game.applying : t.game.apply}
-            </button>
-            <button class="pill" disabled={!selection.length || !!working} title={hint} onclick={save}>
-              <Icon name="download" />{working === "save" ? t.game.downloading : t.game.download}
-            </button>
-            {#if customs.restorable(selected.app_id)}
-              <button class="pill" disabled={!!working} onclick={restore}>
-                <Icon name="undo" />{working === "restore" ? t.game.restoring : t.game.restore}
+            {#if done && !selection.length}
+              <span class="pill done"><Icon name="check" />{t.game.inSteam}</span>
+            {:else}
+              <button
+                class="pill primary"
+                disabled={!selection.length || !!working}
+                aria-busy={working === "apply"}
+                aria-describedby="game-status"
+                onclick={apply}
+              >
+                <Icon name={working === "apply" ? "spinner" : "apply"} />{working === "apply"
+                  ? t.game.applying
+                  : t.game.apply(selection.length)}
               </button>
             {/if}
+            <button
+              class="pill"
+              disabled={!savable.length || !!working}
+              aria-busy={working === "save"}
+              aria-describedby="game-status"
+              onclick={save}
+            >
+              <Icon name={working === "save" ? "spinner" : "download"} />{working === "save"
+                ? t.game.downloading
+                : t.game.download}
+            </button>
+            {#if customs.changed(selected.app_id)}
+              <RemoveMenu
+                slots={customs.slots(selected.app_id)}
+                busy={working === "restore" || customs.removing}
+                disabled={!!working || customs.removing}
+                onremove={remove}
+                onrestore={customs.hadPrevious(selected.app_id) ? restore : undefined}
+              />
+            {/if}
           </div>
-          <p class="notice" role={notice?.failed ? "alert" : "status"}>{notice?.text ?? ""}</p>
+          <p class="notice" id="game-status" role={notice?.failed ? "alert" : "status"}>
+            {#if notice}
+              <Icon name={notice.failed ? "warning" : "check"} /><span><LinkedText text={notice.text} /></span>
+            {:else if chosenSlots.length}
+              <Icon name="clock" /><span>{t.game.pending(chosenSlots.map((slot) => t.slots[slot]))}</span>
+            {:else}
+              <span>{t.game.chooseFirst}</span>
+            {/if}
+          </p>
         </div>
       </div>
       {#key `${selected.app_id} ${visit}`}
@@ -365,6 +455,9 @@
           bind:filters
           {chosen}
           current={(slot) => customs.url(selected.app_id, slot)}
+          applied={(slot) => inSteam(slot)?.id}
+          removing={customs.removing}
+          onremove={(slot) => remove([slot])}
           onchoose={choose}
           onsettings={() => (settings = true)}
         />
@@ -372,18 +465,35 @@
     </main>
   {/if}
 
-  <div class="toasts">
+  <div class="toasts" aria-live="polite">
+    {#if customs.removalError}
+      <div class="toast">
+        <p role="alert">{customs.removalError}</p>
+        <button class="pill" onclick={() => (customs.removalError = "")}><Icon name="close" />{t.close}</button>
+      </div>
+    {/if}
+    {#if customs.removal}
+      <div class="toast">
+        <p>{t.removal.message(customs.removal)}</p>
+        <button class="pill" onclick={() => (customs.removal = undefined)}><Icon name="close" />{t.close}</button>
+        {#if customs.removal.removed}
+          <button class="pill primary" disabled={customs.removing} onclick={customs.undoRemoval}>
+            <Icon name="undo" />{t.removal.undo}
+          </button>
+        {/if}
+      </div>
+    {/if}
     {#if customs.keepError}
       <div class="toast">
         <p role="alert">{t.putBack.failed(customs.keepError)}</p>
-        <button class="pill" onclick={() => (customs.keepError = "")}>{t.close}</button>
+        <button class="pill" onclick={() => (customs.keepError = "")}><Icon name="close" />{t.close}</button>
       </div>
     {/if}
     {#if customs.putBack.length}
       <div class="toast">
         <p role="status">{t.putBack.message(customs.putBack.length, putBackGames)}</p>
-        <button class="pill" onclick={() => customs.takeOff()}>{t.putBack.remove}</button>
-        <button class="pill primary" onclick={() => (customs.putBack = [])}>{t.putBack.keep}</button>
+        <button class="pill" onclick={() => customs.takeOff()}><Icon name="trash" />{t.putBack.remove}</button>
+        <button class="pill primary" onclick={() => (customs.putBack = [])}><Icon name="check" />{t.putBack.keep}</button>
       </div>
     {/if}
     {#if updates.available && !updates.dismissed}
@@ -395,9 +505,9 @@
 {#snippet update({ version, url }: Update)}
   <div class="toast">
     <p role="status">{t.update.available(version)}</p>
-    <button class="pill" onclick={() => (updates.dismissed = true)}>{t.update.later}</button>
-    <button class="pill primary" onclick={() => openUpdate(url).catch((e) => (notice = { text: errorMessage(e), failed: true }))}>
-      {t.update.download}
+    <button class="pill" onclick={() => (updates.dismissed = true)}><Icon name="clock" />{t.update.later}</button>
+    <button class="pill primary" onclick={() => openLink(url).catch((e) => (notice = { text: errorMessage(e), failed: true }))}>
+      <Icon name="external" />{t.update.download}
     </button>
   </div>
 {/snippet}
@@ -516,6 +626,9 @@
     z-index: 1;
     display: grid;
   }
+  header {
+    z-index: 3;
+  }
   main {
     grid-area: main;
     min-height: 0;
@@ -524,6 +637,9 @@
     padding-left: 24px;
   }
   .title {
+    /* Le menu « Retirer » passe au-dessus des images proposées. */
+    position: relative;
+    z-index: 2;
     flex: none;
     display: flex;
     align-items: flex-end;
@@ -535,6 +651,7 @@
     min-height: calc(var(--stage) - 76px);
   }
   .chosen {
+    position: relative;
     flex: none;
     width: clamp(84px, 15.5vh, 140px);
     aspect-ratio: 2 / 3;
@@ -547,6 +664,20 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  .preview {
+    position: absolute;
+    inset: auto 0 0;
+    padding: 4px;
+    background: var(--accent);
+    color: var(--bg);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+  }
+  .done {
+    border-color: var(--done);
+    color: var(--done);
   }
   .changes {
     min-width: 0;
@@ -568,6 +699,7 @@
     cursor: pointer;
   }
   .toasts {
+    z-index: 4;
     position: absolute;
     right: 32px;
     bottom: 24px;
@@ -599,6 +731,9 @@
     font-size: 14px;
   }
   .notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
     min-height: 1.45em;
     margin-top: 10px;
     font-size: 14px;

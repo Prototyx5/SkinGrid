@@ -8,6 +8,8 @@ export const fr: typeof en = {
   version: (version) => `Version ${version}`,
   loadingLibrary: "Chargement de votre bibliothèque…",
 
+  linkFailed: (target) => ` Impossible d'ouvrir ${target}.`,
+
   slots: { portrait: "Grid", landscape: "Grid horizontale", hero: "Hero" },
 
   header: {
@@ -17,7 +19,7 @@ export const fr: typeof en = {
     family: "Famille",
     refresh: "Actualiser",
     refreshing: "Actualisation…",
-    source: "Les images sont fournies par SteamGridDB.",
+    source: "Les images sont fournies par [SteamGridDB](https://www.steamgriddb.com/).",
     about: "D'où viennent les images ?",
   },
 
@@ -35,6 +37,8 @@ export const fr: typeof en = {
     without: { portrait: "Sans Grid modifiée", landscape: "Sans Grid horizontale modifiée", hero: "Sans Hero modifié" },
     searching: "Recherche des jeux qui ont des images…",
     noMatch: "Aucun jeu trouvé",
+    clearFilters: "Effacer la recherche et les filtres",
+    pending: "Image choisie, pas encore appliquée",
     noGames: "Ce compte ne possède aucun jeu.",
     noFamilyGames: "Votre famille ne partage aucun autre jeu.",
   },
@@ -48,16 +52,18 @@ export const fr: typeof en = {
 
   game: {
     chosenGrid: "Grid choisie",
-    apply: "Appliquer dans Steam",
+    apply: (count) => (count > 1 ? `Appliquer ${count} images` : "Appliquer dans Steam"),
+    inSteam: "Appliqué dans Steam",
+    preview: "Aperçu",
+    pending: (slots) => `Pas encore dans Steam : ${slots.join(", ")}.`,
     applying: "Application…",
     applied: "C'est appliqué. Redémarrez Steam si l'image n'y apparaît pas.",
     download: "Télécharger",
     downloading: "Enregistrement…",
-    downloaded: (folder) => `Enregistré dans ${folder}`,
-    restore: "Rétablir",
-    restoring: "Retour…",
+    downloaded: (folder) => `Enregistré dans [${folder}](folder:saved)`,
+    restore: "Remettre celles d'avant SkinGrid",
     restored: "Les images d'avant sont rétablies. Redémarrez Steam si elles n'y apparaissent pas.",
-    chooseFirst: "Choisissez d'abord une image ci-dessous",
+    chooseFirst: "Choisissez une image ci-dessous, puis appliquez-la dans Steam.",
   },
 
   images: {
@@ -70,6 +76,8 @@ export const fr: typeof en = {
     small: "Petites images",
     large: "Grandes images",
     current: "Dans Steam",
+    chosen: "Choisie",
+    remove: (slot) => `Retirer de Steam : ${slot}`,
     keepCurrent: "Garder l'image actuellement dans Steam",
     image: (number, author) => `Image ${number}${author ? `, par ${author}` : ""}`,
     by: (author, size) => `Par ${author}, ${size}`,
@@ -99,10 +107,12 @@ export const fr: typeof en = {
     account: "Compte Steam",
     accountHint: "Adresse du profil ou SteamID64",
     steamKey: "Clé Steam",
-    steamKeyHelp: "À créer sur steamcommunity.com/dev/apikey",
+    steamKeyHelp: "À créer sur [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey)",
     gridKey: "Clé SteamGridDB",
-    gridKeyHelp: "À créer sur steamgriddb.com, dans Préférences puis API. Elle est nécessaire pour choisir des images.",
+    gridKeyHelp: "À créer sur [steamgriddb.com, dans Préférences puis API](https://www.steamgriddb.com/profile/preferences/api). Elle est nécessaire pour choisir des images.",
     saved: "Déjà enregistrée",
+    showKey: "Afficher la clé",
+    hideKey: "Masquer la clé",
     checking: "Vérification…",
     show: "Afficher mes jeux",
     save: "Enregistrer",
@@ -116,11 +126,102 @@ export const fr: typeof en = {
     keepHelp:
       "L'app garde une copie de vos images personnalisées. Si Steam en perd une, l'app la remet à sa prochaine ouverture.",
     found: (count, folder) =>
-      `${count > 1 ? `${count} images personnalisées trouvées` : `${count} image personnalisée trouvée`} dans ${folder}`,
+      `${count > 1 ? `${count} images personnalisées trouvées` : `${count} image personnalisée trouvée`} dans [${folder}](folder:steam)`,
     tour: "Visite guidée",
     tourHelp: "Revoir en une minute comment l'app fonctionne.",
     startTour: "Lancer la visite",
     connection: "Compte et clés",
+  },
+
+  removal: {
+    open: "Retirer",
+    removing: "Retrait…",
+    explain: "Le jeu reprend l'image d'origine de Steam. Vous pourrez annuler.",
+    all: (count) => `Les ${count} images`,
+    undo: "Annuler le retrait",
+    message: ({ removed, failed, game, slots = [] }) =>
+      [
+        removed &&
+          (game && !failed
+            ? `${game} : ${slots.map((slot) => fr.slots[slot]).join(", ")}, ${removed > 1 ? "images retirées" : "image retirée"} de Steam.`
+            : `${removed > 1 ? `${removed} images retirées` : "1 image retirée"} de Steam.`),
+        removed && "Redémarrez Steam si vous voyez encore les anciennes.",
+        failed &&
+          `${failed > 1 ? `${failed} images n'ont pas pu être retirées` : "1 image n'a pas pu être retirée"}. Fermez Steam, puis réessayez.`,
+        !removed && !failed && "Il n'y avait plus rien à retirer.",
+      ]
+        .filter(Boolean)
+        .join(" "),
+  },
+
+  reset: {
+    open: "Retirer toutes mes images",
+    nothing: "Aucune image personnalisée à retirer.",
+    title: (count) => (count > 1 ? `Retirer ${count} images de Steam ?` : "Retirer 1 image de Steam ?"),
+    explain: (games) =>
+      `${games > 1 ? `${games} jeux reprendront leurs images` : "1 jeu reprendra ses images"} d'origine. Voici ce qui sera retiré :`,
+    fromElsewhere: (count) =>
+      `${count > 1 ? `${count} de ces images n'ont pas été posées` : "1 de ces images n'a pas été posée"} par SkinGrid, mais par un autre outil ou à la main.`,
+    nonSteam: (count) =>
+      `${count > 1 ? `${count} images de jeux ajoutés à la main restent en place : ces jeux n'ont` : "1 image d'un jeu ajouté à la main reste en place : ce jeu n'a"} pas d'image d'origine.`,
+    undo: "Vous pourrez annuler tant que SkinGrid reste ouvert. Ensuite, les images seront effacées pour de bon.",
+    confirm: (count) => (count > 1 ? `Retirer ${count} images` : "Retirer 1 image"),
+  },
+
+  guide: {
+    finish: "J'ai ma clé",
+    pause: "Mettre l'animation en pause",
+    play: "Relancer l'animation",
+    steam: {
+      title: "Obtenir votre clé Steam",
+      steps: [
+        [
+          "Ouvrez la page des clés",
+          "Allez sur [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) et connectez-vous avec le compte Steam de votre bibliothèque.",
+        ],
+        [
+          "Remplissez le formulaire",
+          "Pour le nom de domaine, écrivez simplement localhost. Acceptez les conditions, puis validez. Si Steam refuse l'accès, votre compte est peut-être limité : il faut y avoir dépensé au moins 5 $.",
+        ],
+        [
+          "Confirmez sur votre téléphone",
+          "Steam demande une confirmation dans son application mobile. Steam Guard doit donc être activé sur votre téléphone.",
+        ],
+        ["Copiez la clé", "La page affiche une suite de 32 lettres et chiffres. Copiez-la en entier, et ne la partagez avec personne."],
+        ["Collez-la dans SkinGrid", "Collez la clé dans le champ Clé Steam, puis enregistrez. SkinGrid vérifie qu'elle fonctionne."],
+      ],
+    },
+    grid: {
+      title: "Obtenir votre clé SteamGridDB",
+      steps: [
+        [
+          "Connectez-vous à SteamGridDB",
+          "Allez sur [steamgriddb.com](https://www.steamgriddb.com/) et connectez-vous avec votre compte Steam. C'est gratuit.",
+        ],
+        [
+          "Créez une clé",
+          "Ouvrez [Préférences, puis API](https://www.steamgriddb.com/profile/preferences/api), et créez une clé si la page n'en montre pas encore.",
+        ],
+        ["Copiez la clé", "Copiez-la en entier, et ne la partagez avec personne."],
+        [
+          "Collez-la dans SkinGrid",
+          "Collez la clé dans le champ Clé SteamGridDB, puis enregistrez. SkinGrid vérifie qu'elle fonctionne.",
+        ],
+      ],
+    },
+    scene: {
+      signIn: "Se connecter avec Steam",
+      signedIn: "Connecté",
+      domain: "Nom de domaine",
+      terms: "J'accepte les conditions",
+      register: "Valider",
+      newKey: "Nouvelle clé",
+      confirm: "Confirmer",
+      create: "Créer une clé",
+      copied: "Copié",
+      steamKey: "Clé Steam",
+      gridKey: "Clé SteamGridDB",
+    },
   },
 
   putBack: {
@@ -161,7 +262,7 @@ export const fr: typeof en = {
       ],
       filters: ["Les filtres", "Affichez seulement les images NSFW, ou masquez les images animées."],
       results: ["Choisir une image", "Cliquez sur une image pour la choisir. La loupe l'affiche en grand."],
-      actions: ["Utiliser vos images", "Appliquez-les dans Steam ou téléchargez-les. Une fois appliquées, vous pouvez rétablir les précédentes."],
+      actions: ["Utiliser vos images", "Appliquez-les dans Steam ou téléchargez-les. Le bouton Retirer fait revenir les images d'origine."],
       settings: ["Les réglages", "Changez la langue, ou laissez l'app remettre vos images si Steam les perd."],
     },
   },

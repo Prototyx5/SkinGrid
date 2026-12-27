@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte";
   import { i18n } from "./i18n/index.svelte";
+  import Icon from "./Icon.svelte";
 
   interface Props {
     /** Commence par demander si la personne veut la visite. */
@@ -87,13 +88,15 @@
     <p id="tour-text">{index < 0 ? t.offer : t.steps[ids[index]]?.[1]}</p>
     <div class="row">
       {#if index < 0}
-        <button class="pill primary" onclick={() => move(1)}>{t.start}</button>
-        <button class="pill" onclick={() => dialog.close()}>{t.skip}</button>
+        <button class="pill primary" onclick={() => move(1)}><Icon name="play" />{t.start}</button>
+        <button class="pill" onclick={() => dialog.close()}><Icon name="close" />{t.skip}</button>
       {:else}
         <small>{t.step(index + 1, ids.length)}</small>
-        {#if index + 1 < ids.length}<button class="pill" onclick={() => dialog.close()}>{t.stop}</button>{/if}
-        {#if index > 0}<button class="pill" onclick={() => move(-1)}>{t.back}</button>{/if}
-        <button class="pill primary" onclick={() => move(1)}>{index + 1 < ids.length ? t.next : t.finish}</button>
+        {#if index + 1 < ids.length}<button class="pill" onclick={() => dialog.close()}><Icon name="close" />{t.stop}</button>{/if}
+        {#if index > 0}<button class="pill" onclick={() => move(-1)}><Icon name="previous" />{t.back}</button>{/if}
+        <button class="pill primary" onclick={() => move(1)}>
+          {#if index + 1 < ids.length}{t.next}<Icon name="next" />{:else}<Icon name="check" />{t.finish}{/if}
+        </button>
       {/if}
     </div>
   </div>
@@ -131,7 +134,7 @@
   }
   .card {
     position: absolute;
-    width: min(26rem, calc(100vw - 2rem));
+    width: min(29rem, calc(100vw - 2rem));
     padding: 22px;
     border: 1px solid #3a404c;
     border-radius: 16px;

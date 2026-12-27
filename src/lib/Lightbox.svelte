@@ -56,10 +56,10 @@
     {#if status === "failed"}<p role="alert">{t.failed}</p>{/if}
   </div>
   <div class="bar">
-    <button class="pill" disabled={index === 0} onclick={() => move(-1)} aria-label={t.previous}>
+    <button class="pill" disabled={index === 0} onclick={() => move(-1)} aria-label={t.previous} title={t.previous}>
       <Icon name="previous" />
     </button>
-    <button class="pill" disabled={index === images.length - 1} onclick={() => move(1)} aria-label={t.next}>
+    <button class="pill" disabled={index === images.length - 1} onclick={() => move(1)} aria-label={t.next} title={t.next}>
       <Icon name="next" />
     </button>
     <p>
@@ -67,12 +67,13 @@
     </p>
     <button
       class="pill primary"
+      disabled={image.id === chosenId}
       onclick={() => {
-        if (image.id !== chosenId) onchoose(image);
+        onchoose(image);
         dialog.close();
-      }}><Icon name="check" />{image.id === chosenId ? t.chosen : t.choose}</button
+      }}><Icon name={image.id === chosenId ? "check" : "add"} />{image.id === chosenId ? t.chosen : t.choose}</button
     >
-    <button class="pill" onclick={() => dialog.close()}>{i18n.t.close}</button>
+    <button class="pill" onclick={() => dialog.close()}><Icon name="close" />{i18n.t.close}</button>
   </div>
 </dialog>
 

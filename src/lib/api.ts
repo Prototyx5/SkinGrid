@@ -64,8 +64,13 @@ export interface Update {
 
 /** Renvoie la nouvelle version de l'app, ou `null` si celle-ci est à jour. */
 export const checkUpdate = () => invoke<Update | null>("check_update");
-/** Ouvre la page de la version dans le navigateur. */
-export const openUpdate = (url: string) => invoke<void>("open_update", { url });
+
+/** Ouvre une page dans le navigateur de la personne. */
+export const openLink = (url: string) => invoke<void>("open_link", { url });
+/** Ouvre le dossier où Steam range les images personnalisées. */
+export const openSteamFolder = () => invoke<void>("open_steam_folder");
+/** Ouvre le dossier du dernier téléchargement. */
+export const openSavedFolder = () => invoke<void>("open_saved_folder");
 
 export const getSetup = () => invoke<Setup>("get_setup");
 export const listGames = () => invoke<Game[]>("list_games");
@@ -79,7 +84,17 @@ export interface CustomImage {
   app_id: number;
   slot: Slot;
   modified: number;
+  /** Posée par l'app. */
   restorable: boolean;
+  /** L'app a remplacé une autre image personnalisée, qu'elle peut remettre. */
+  had_previous: boolean;
+  /** Jeu ajouté à la main dans Steam, qui n'a pas d'image d'origine. */
+  non_steam: boolean;
+}
+
+export interface Removal {
+  removed: number;
+  failed: number;
 }
 
 export interface Choice {
@@ -97,6 +112,12 @@ export const customImages = () => invoke<{ folder: string; images: CustomImage[]
 export const keepImages = () => invoke<Place[]>("keep_images");
 export const setKeepImages = (keep: boolean) => invoke<void>("set_keep_images", { keep });
 export const takeOffImages = (places: Place[]) => invoke<void>("take_off_images", { places });
+/** Retire des images de Steam, qui reprend celles d'origine. */
+export const removeImages = (places: Place[]) => invoke<Removal>("remove_images", { places });
+/** Retire les images de tous les jeux Steam. */
+export const resetImages = () => invoke<Removal>("reset_images");
+/** Remet les images du dernier retrait. */
+export const undoRemoval = () => invoke<void>("undo_removal");
 export const applyImages = (appId: number, choices: Choice[]) =>
   invoke<void>("apply_images", { appId, choices });
 export const restoreImages = (appId: number) => invoke<void>("restore_images", { appId });

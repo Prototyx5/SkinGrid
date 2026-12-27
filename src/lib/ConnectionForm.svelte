@@ -2,13 +2,16 @@
   import { untrack } from "svelte";
   import { errorMessage, saveSetup, type Game, type Setup } from "./api";
   import { i18n } from "./i18n/index.svelte";
+  import Icon from "./Icon.svelte";
+  import KeyField from "./KeyField.svelte";
 
   interface Props {
     setup: Setup;
     submitLabel: string;
+    submitIcon: "save" | "next";
     onsaved: (games: Game[]) => void;
   }
-  let { setup, submitLabel, onsaved }: Props = $props();
+  let { setup, submitLabel, submitIcon, onsaved }: Props = $props();
 
   const t = $derived(i18n.t.connection);
   let profile = $state(untrack(() => setup.steam_id ?? setup.accounts[0]?.steam_id ?? ""));
@@ -53,32 +56,27 @@
     <input bind:value={profile} required spellcheck="false" placeholder={t.accountHint} />
   </label>
 
-  <label>
-    {t.steamKey}
-    <input
-      type="password"
-      bind:value={steamKey}
-      required={!setup.has_steam_key}
-      autocomplete="off"
-      placeholder={setup.has_steam_key ? t.saved : ""}
-    />
-    <small>{t.steamKeyHelp}</small>
-  </label>
-
-  <label>
-    {t.gridKey}
-    <input
-      type="password"
-      bind:value={steamgriddbKey}
-      autocomplete="off"
-      placeholder={setup.has_steamgriddb_key ? t.saved : ""}
-    />
-    <small>{t.gridKeyHelp}</small>
-  </label>
+  <KeyField
+    kind="steam"
+    label={t.steamKey}
+    help={t.steamKeyHelp}
+    bind:value={steamKey}
+    saved={setup.has_steam_key}
+    required={!setup.has_steam_key}
+  />
+  <KeyField
+    kind="grid"
+    label={t.gridKey}
+    help={t.gridKeyHelp}
+    bind:value={steamgriddbKey}
+    saved={setup.has_steamgriddb_key}
+  />
 
   {#if error}<p role="alert">{error}</p>{/if}
 
-  <button class="pill primary" disabled={saving}>{saving ? t.checking : submitLabel}</button>
+  <button class="pill primary" disabled={saving} aria-busy={saving}>
+    <Icon name={saving ? "spinner" : submitIcon} />{saving ? t.checking : submitLabel}
+  </button>
   <small>{t.privacy}</small>
 </form>
 
@@ -91,7 +89,8 @@
     display: grid;
     gap: 0.35rem;
   }
-  input {
+  form :global(input) {
+    width: 100%;
     padding: 0.65rem 1rem;
     border: 1px solid #3a404c;
     border-radius: 12px;

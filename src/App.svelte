@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { errorMessage, getPreferences, getSetup, listGames, setLanguage, type Game, type Setup } from "./lib/api";
   import { i18n, type Language } from "./lib/i18n/index.svelte";
+  import Icon from "./lib/Icon.svelte";
   import LanguageChoice from "./lib/LanguageChoice.svelte";
   import SetupScreen from "./lib/SetupScreen.svelte";
   import Showcase from "./lib/Showcase.svelte";
@@ -71,7 +72,7 @@
 {#if asking === "language"}
   <LanguageChoice onchoose={chooseLanguage} />
 {:else if asking === "connection" && setup}
-  <SetupScreen {setup} onsaved={saved} />
+  <SetupScreen {setup} onsaved={saved} onback={() => (asking = error ? undefined : "language")} />
 {:else if games}
   {#key connection}
     <Showcase {games} {loading} {error} onrefresh={load} onsaved={saved} />
@@ -83,8 +84,8 @@
     {:else}
       <p role="alert">{error}</p>
       <div class="row">
-        <button class="pill primary" onclick={load}>{i18n.t.retry}</button>
-        <button class="pill" onclick={connect}>{i18n.t.preferences.connection}</button>
+        <button class="pill primary" onclick={load}><Icon name="refresh" />{i18n.t.retry}</button>
+        <button class="pill" onclick={connect}><Icon name="user" />{i18n.t.preferences.connection}</button>
       </div>
     {/if}
   </main>

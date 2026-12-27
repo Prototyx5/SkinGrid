@@ -14,6 +14,8 @@
     /** Filtres affichés sous le titre de la grande bibliothèque. */
     controls: Snippet;
     selected?: Game;
+    /** Vrai si une image est choisie pour ce jeu sans être appliquée. */
+    pending: (game: Game) => boolean;
     /** Adresse de la jaquette personnalisée d'un jeu, s'il en a une. */
     customCover: (game: Game) => string | undefined;
     wide: boolean;
@@ -30,6 +32,7 @@
     empty,
     controls,
     selected,
+    pending,
     customCover,
     wide,
     filtered,
@@ -52,13 +55,17 @@
   }
 </script>
 
+{#snippet mark(game: Game)}
+  {#if pending(game)}<i class="mark" title={t.pending}><span class="hidden-text">{t.pending}</span></i>{/if}
+{/snippet}
+
 {#if wide}
   <section class="wide" data-tour="library" aria-label={title} in:fly={{ x: -40, duration: motion }}>
     <div class="heading">
       <h2>{title}</h2>
       <span role="status">{i18n.number(games.length)}</span>
       <div class="actions">
-        {#if onlogout}<button class="pill" onclick={onlogout}>{t.logOut}</button>{/if}
+        {#if onlogout}<button class="pill" onclick={onlogout}><Icon name="signOut" />{t.logOut}</button>{/if}
         <button class="pill" aria-expanded="true" onclick={() => onresize(false)}>
           <Icon name="shrink" />{t.collapse}
         </button>
@@ -73,7 +80,7 @@
           aria-pressed={game.app_id === selected?.app_id}
           onclick={() => onselect(game)}
         >
-          <span class="art"><Cover appId={game.app_id} name={game.name} custom={customCover(game)} /></span>
+          <span class="art"><Cover appId={game.app_id} name={game.name} custom={customCover(game)} />{@render mark(game)}</span>
           <span class="name">{game.name}</span>
           {#if game.owners?.length}<span class="owners">{game.owners.join(", ")}</span>{/if}
         </button>
@@ -98,6 +105,7 @@
           onclick={() => onselect(game)}
         >
           <Cover appId={game.app_id} name={game.name} custom={customCover(game)} />
+          {@render mark(game)}
         </button>
       {:else}
         <div class="empty">{@render empty()}</div>
@@ -155,7 +163,18 @@
     margin: -8px;
     padding: 8px;
   }
+  .mark {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--bg);
+    border-radius: 50%;
+    background: var(--accent);
+  }
   .art {
+    position: relative;
     display: block;
     border-radius: 12px;
     box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
@@ -214,6 +233,7 @@
     border-radius: 8px;
   }
   .thumb {
+    position: relative;
     box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
   }
   .thumb[aria-pressed="true"] {

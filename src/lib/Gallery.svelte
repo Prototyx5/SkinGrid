@@ -17,10 +17,15 @@
     chosen: Partial<Record<Slot, GridImage>>;
     /** Adresse de l'image personnalisée que Steam utilise déjà. */
     current: (slot: Slot) => string | undefined;
+    /** Numéro de l'image que l'app vient de poser dans Steam. */
+    applied: (slot: Slot) => number | undefined;
+    removing: boolean;
+    /** Retire de Steam l'image personnalisée de cet emplacement. */
+    onremove: (slot: Slot) => void;
     onchoose: (slot: Slot, image: GridImage | undefined) => void;
     onsettings: () => void;
   }
-  let { game, filters = $bindable(), chosen, current, onchoose, onsettings }: Props = $props();
+  let { game, filters = $bindable(), chosen, current, applied, removing, onremove, onchoose, onsettings }: Props = $props();
 
   const t = $derived(i18n.t.images);
   const shapes = {
@@ -51,9 +56,9 @@
   const list = $derived(slot.list);
   const inSteam = $derived(current(slot.id));
 
-  /** Un second clic sur l'image choisie revient à l'image d'origine. */
+  /** Un second clic sur l'image choisie, ou un clic sur celle de Steam, annule le choix. */
   const choose = (image: GridImage) =>
-    onchoose(slot.id, image.id === chosen[slot.id]?.id ? undefined : image);
+    onchoose(slot.id, image.id === chosen[slot.id]?.id || image.id === applied(slot.id) ? undefined : image);
 
   $effect(() => {
     const current = $state.snapshot(filters);
@@ -68,7 +73,10 @@
         aria-pressed={slot.id === option.id}
         disabled={option.list.empty}
         title={option.list.empty ? t.none : undefined}
-        onclick={() => (wanted = option)}>{i18n.t.slots[option.id]}</button
+        onclick={() => (wanted = option)}
+        >{i18n.t.slots[option.id]}{#if chosen[option.id]}<i class="dot" title={t.chosen}
+            ><span class="hidden-text">{t.chosen}</span></i
+          >{/if}</button
       >
     {/each}
   </div>
@@ -104,7 +112,14 @@
       >
         <Media src={inSteam} />
       </button>
-      <span>{t.current}</span>
+      <span class="badge steam"><Icon name="check" />{t.current}</span>
+      <button
+        class="corner"
+        disabled={removing}
+        aria-label={t.remove(i18n.t.slots[slot.id])}
+        title={t.remove(i18n.t.slots[slot.id])}
+        onclick={() => onremove(slot.id)}><Icon name={removing ? "spinner" : "trash"} /></button
+      >
     </div>
   {/if}
   {#each list.images as image, index (image.id)}
@@ -119,25 +134,34 @@
       >
         <Media src={image.thumb} />
       </button>
-      {#if isVideo(image.thumb)}<span>{t.isAnimated}</span>{/if}
-      <button class="zoom" aria-label={t.enlargeImage(index + 1)} title={t.enlarge} onclick={() => (zoomed = index)}>
+      {#if image.id === chosen[slot.id]?.id}
+        <span class="badge pending">{t.chosen}</span>
+      {:else if image.id === applied(slot.id)}
+        <span class="badge steam"><Icon name="check" />{t.current}</span>
+      {:else if isVideo(image.thumb)}
+        <span class="badge">{t.isAnimated}</span>
+      {/if}
+      <button class="corner zoom" aria-label={t.enlargeImage(index + 1)} title={t.enlarge} onclick={() => (zoomed = index)}>
         <Icon name="zoom" />
       </button>
     </div>
   {/each}
+  {#if list.loading && !list.images.length}
+    {#each { length: 12 }}<div class="tile skeleton" style:aspect-ratio={slot.ratio}></div>{/each}
+  {/if}
   <div class="message">
     {#if list.error}
       <p role="alert">{list.error}</p>
       <div class="row">
-        <button class="pill" onclick={() => list.more()}>{i18n.t.retry}</button>
-        <button class="pill" onclick={onsettings}>{i18n.t.settings}</button>
+        <button class="pill" onclick={() => list.more()}><Icon name="refresh" />{i18n.t.retry}</button>
+        <button class="pill" onclick={onsettings}><Icon name="settings" />{i18n.t.settings}</button>
       </div>
     {:else if list.loading}
-      <p role="status">{t.loading}</p>
+      <p role="status" class={{ "hidden-text": !list.images.length }}>{t.loading}</p>
     {:else if list.empty}
       <p role="status">{t.empty}</p>
     {:else if list.hasMore}
-      <button class="pill" onclick={() => list.more()}>{t.more}</button>
+      <button class="pill" onclick={() => list.more()}><Icon name="add" />{t.more}</button>
     {/if}
   </div>
 </section>
@@ -153,6 +177,9 @@
 {/if}
 
 <style>
+  .slots button {
+    position: relative;
+  }
   .sizes button {
     display: grid;
     place-items: center;
@@ -197,7 +224,7 @@
     height: 100%;
     border-radius: inherit;
   }
-  .zoom {
+  .corner {
     position: absolute;
     top: 8px;
     right: 8px;
@@ -207,7 +234,17 @@
     height: 36px;
     border-radius: 50%;
     background: rgb(10 12 16 / 0.8);
+  }
+  .corner:hover {
+    background: #3a404c;
+  }
+  .zoom {
     opacity: 0;
+  }
+  @media (hover: none) {
+    .zoom {
+      opacity: 1;
+    }
   }
   .tile:hover .zoom,
   .zoom:focus-visible {
@@ -223,7 +260,10 @@
     object-fit: cover;
     border-radius: inherit;
   }
-  .tile span {
+  .badge {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     position: absolute;
     left: 8px;
     bottom: 8px;
@@ -233,6 +273,36 @@
     background: rgb(10 12 16 / 0.8);
     font-size: 12px;
     font-weight: 600;
+  }
+  .badge :global(svg) {
+    width: 14px;
+    height: 14px;
+    stroke-width: 3;
+  }
+  .badge.pending {
+    background: var(--accent);
+    color: var(--bg);
+  }
+  .badge.steam {
+    background: var(--done);
+    color: var(--bg);
+  }
+  .dot {
+    position: absolute;
+    top: 5px;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .skeleton {
+    animation: pulse 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes pulse {
+    to {
+      opacity: 0.45;
+    }
   }
   .message {
     grid-column: 1 / -1;

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod library;
+mod links;
 mod session;
 mod settings;
 mod update;
@@ -176,6 +177,13 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(session::Session::default())
+        .manage(links::SavedFolder::default())
+        .setup(|app| {
+            let app = app.handle().clone();
+            // Sans gravité en cas d'échec : le prochain retrait efface aussi ces images.
+            tauri::async_runtime::spawn_blocking(move || library::purge_removed(&app));
+            Ok(())
+        })
         .register_asynchronous_uri_scheme_protocol(library::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
             // Lire le fichier ici bloquerait la fenêtre.
@@ -198,11 +206,16 @@ fn main() {
             library::keep_images,
             library::set_keep_images,
             library::take_off_images,
+            library::remove_images,
+            library::reset_images,
+            library::undo_removal,
             library::apply_images,
             library::restore_images,
             library::save_images,
             update::check_update,
-            update::open_update
+            links::open_link,
+            links::open_steam_folder,
+            links::open_saved_folder
         ])
         .run(tauri::generate_context!())
         .expect("the app could not start");

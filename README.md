@@ -7,6 +7,7 @@ A Windows app to choose the images of your Steam library, with artwork from [Ste
 - Lists the games you own and the ones your Steam family shares with you.
 - Shows vertical grids, horizontal grids and heroes, with filters for NSFW and animated images.
 - Applies images directly in Steam, or downloads them. The previous image can be restored.
+- Removes custom images, for one game or for all of them, to go back to Steam's original artwork.
 - Recognizes custom images set by other tools, and can put your images back if Steam loses them.
 - Finds the games you haven't customized yet.
 - Tells you when a new version is available.
@@ -21,13 +22,13 @@ You need two free keys, which you enter in the app:
 - a Steam key, from [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey);
 - a SteamGridDB key, from your SteamGridDB preferences, under API.
 
-They stay on your computer, in Windows Credential Manager. To see your family's games, you sign in on Steam's own website, in a window of the app. The app never sees your password.
+The **?** next to each field shows how to get the key, step by step. Your keys stay on your computer, in Windows Credential Manager. To see your family's games, you sign in on Steam's own website, in a window of the app. The app never sees your password.
 
 ## En français
 
-App Windows pour choisir les images de sa bibliothèque Steam, avec les images de [SteamGridDB](https://www.steamgriddb.com). Elle liste vos jeux et ceux de votre famille Steam, applique les images dans Steam ou les télécharge, et peut les remettre si Steam les perd. L'interface existe en anglais et en français : la langue se choisit au premier lancement, puis dans les réglages.
+App Windows pour choisir les images de sa bibliothèque Steam, avec les images de [SteamGridDB](https://www.steamgriddb.com). Elle liste vos jeux et ceux de votre famille Steam, applique les images dans Steam ou les télécharge, peut les remettre si Steam les perd, et sait les retirer pour revenir aux images d'origine. L'interface existe en anglais et en français : la langue se choisit au premier lancement, puis dans les réglages.
 
-Téléchargez `SkinGrid.exe` depuis la page des versions et ouvrez-le : il n'y a rien à installer. Il faut une clé Steam et une clé SteamGridDB, gratuites, à saisir dans l'app. Elles restent sur votre ordinateur.
+Téléchargez `SkinGrid.exe` depuis la page des versions et ouvrez-le : il n'y a rien à installer. Il faut une clé Steam et une clé SteamGridDB, gratuites, à saisir dans l'app : le **?** à côté de chaque champ montre comment les obtenir. Elles restent sur votre ordinateur.
 
 ## Development
 

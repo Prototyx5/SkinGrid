@@ -14,6 +14,8 @@ use std::{
 /// Écart entre un SteamID64 et le numéro qui nomme le dossier du compte.
 const STEAM_ID_BASE: u64 = 76_561_197_960_265_728;
 const MAX_SIZE: usize = 150 * 1024 * 1024;
+/// Steam numérote à partir d'ici les jeux ajoutés à la main, qui n'ont pas d'image d'origine.
+const NON_STEAM: u32 = 1 << 31;
 const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 
 fn storage(error: io::Error) -> Error {
@@ -123,6 +125,18 @@ pub struct CustomImage {
     pub modified: u64,
     /// Vrai si cette image vient de l'app et que la précédente peut être rétablie.
     pub restorable: bool,
+    /// Vrai si l'app a remplacé une autre image personnalisée, qu'elle peut remettre.
+    pub had_previous: bool,
+    /// Jeu ajouté à la main dans Steam : sans cette image, il n'en aurait aucune.
+    pub non_steam: bool,
+}
+
+/// Résultat d'un retrait d'images.
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Removal {
+    pub removed: usize,
+    /// Images restées en place, par exemple parce qu'un autre programme les utilise.
+    pub failed: usize,
 }
 
 /// Ce que l'app a remplacé pour un emplacement.
@@ -150,6 +164,17 @@ pub struct SteamLibrary {
     grid: PathBuf,
     backups: PathBuf,
     kept: PathBuf,
+    removed: PathBuf,
+}
+
+/// Dossier où attendent les images retirées, tant que l'app est ouverte.
+fn removed_folder(data: &Path) -> PathBuf {
+    data.join("removed")
+}
+
+/// Efface pour de bon les images retirées pendant l'utilisation précédente de l'app.
+pub fn purge_removed(data: &Path) -> Result<()> {
+    remove_folder(&removed_folder(data))
 }
 
 impl SteamLibrary {
@@ -168,7 +193,8 @@ impl SteamLibrary {
         Ok(Self {
             grid: config.join("grid"),
             backups: data.join("backups").join(&account),
-            kept: data.join("kept").join(account),
+            kept: data.join("kept").join(&account),
+            removed: removed_folder(data).join(account),
         })
     }
 
@@ -284,11 +310,16 @@ impl SteamLibrary {
     pub fn custom_images(&self) -> Vec<CustomImage> {
         self.files()
             .into_iter()
-            .map(|((app_id, slot), file)| CustomImage {
-                app_id,
-                slot,
-                modified: file.stamp.1,
-                restorable: self.backup(app_id, slot).is_some(),
+            .map(|((app_id, slot), file)| {
+                let backup = self.backup(app_id, slot);
+                CustomImage {
+                    app_id,
+                    slot,
+                    modified: file.stamp.1,
+                    restorable: backup.is_some(),
+                    had_previous: backup.is_some_and(|backup| !backup.originals.is_empty()),
+                    non_steam: app_id >= NON_STEAM,
+                }
             })
             .collect()
     }
@@ -371,10 +402,55 @@ impl SteamLibrary {
 
     /// Efface toutes les copies gardées. Les images de Steam ne changent pas.
     pub fn forget_all(&self) -> Result<()> {
-        match fs::remove_dir_all(&self.kept) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(storage(error)),
-            _ => Ok(()),
+        remove_folder(&self.kept)
+    }
+
+    /// Retire des images de Steam, quel que soit l'outil qui les a posées : le jeu reprend
+    /// celles d'origine. Elles sont mises de côté pour `undo_removal`, jusqu'au retrait suivant.
+    pub fn remove_images(&self, places: &[(u32, Slot)]) -> Result<Removal> {
+        self.remove_where(|place| places.contains(&place))
+    }
+
+    /// Retire les images de tous les jeux Steam, sauf ceux ajoutés à la main.
+    pub fn reset(&self) -> Result<Removal> {
+        self.remove_where(|(app_id, _)| app_id < NON_STEAM)
+    }
+
+    fn remove_where(&self, wanted: impl Fn((u32, Slot)) -> bool) -> Result<Removal> {
+        // Les copies gardées partent d'abord : sinon, l'app remettrait ces images dans Steam.
+        let mut kept = self.kept_files();
+        let forgotten: Vec<_> =
+            kept.keys().filter(|name| parse_name(name).is_some_and(&wanted)).cloned().collect();
+        for name in &forgotten {
+            let _ = fs::remove_file(self.kept.join(name));
+            kept.remove(name);
         }
+        if !forgotten.is_empty() {
+            self.write_kept(&kept)?;
+        }
+
+        remove_folder(&self.removed)?;
+        fs::create_dir_all(&self.removed).map_err(storage)?;
+        let mut places = BTreeMap::<_, bool>::new();
+        for name in names(&self.grid) {
+            let Some(place) = parse_name(&name).filter(|place| wanted(*place)) else { continue };
+            let moved = move_file(&self.grid.join(&name), &self.removed.join(&name)).is_ok();
+            // Un emplacement peut avoir plusieurs fichiers : il compte pour une seule image.
+            *places.entry(place).or_insert(true) &= moved;
+        }
+        let removed = places.values().filter(|moved| **moved).count();
+        Ok(Removal { removed, failed: places.len() - removed })
+    }
+
+    /// Remet les images du dernier retrait, sauf là où une autre image a été posée depuis.
+    pub fn undo_removal(&self) -> Result<()> {
+        let taken = self.files();
+        for name in names(&self.removed) {
+            if parse_name(&name).is_some_and(|place| !taken.contains_key(&place)) {
+                move_file(&self.removed.join(&name), &self.grid.join(&name)).map_err(storage)?;
+            }
+        }
+        remove_folder(&self.removed)
     }
 
     /// Images gardées et état du fichier de Steam au moment de la copie.
@@ -389,6 +465,30 @@ impl SteamLibrary {
         let state = serde_json::to_vec(kept).map_err(|e| Error::Storage(e.to_string()))?;
         fs::write(self.kept.join(KEPT_FILE), state).map_err(storage)
     }
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.filter_map(|entry| entry.file_name().into_string().ok()).collect()
+}
+
+fn remove_folder(folder: &Path) -> Result<()> {
+    match fs::remove_dir_all(folder) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(storage(error)),
+        _ => Ok(()),
+    }
+}
+
+/// Steam peut être sur un autre disque que les données de l'app : le fichier est alors copié.
+fn move_file(from: &Path, to: &Path) -> io::Result<()> {
+    if fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    fs::copy(from, to)?;
+    fs::remove_file(from).inspect_err(|_| {
+        // L'image est restée dans Steam : la copie ne doit pas compter comme retirée.
+        let _ = fs::remove_file(to);
+    })
 }
 
 /// Reconnaît le jeu et l'emplacement dans un nom comme `620_hero.png`.
@@ -599,6 +699,75 @@ mod tests {
         library.forget_all().unwrap();
         assert!(library.keep().unwrap().is_empty());
         assert!(folder.files().is_empty());
+    }
+
+    #[test]
+    fn removed_images_stay_away_until_undone() {
+        let folder = Folder::new();
+        folder.write("620p.png", b"autre outil");
+        folder.write("620p.jpg", b"ancien fichier");
+        folder.write("620_logo.png", b"logo");
+        folder.write("440p.png", b"autre jeu");
+        let library = folder.library();
+        library.apply(620, Slot::Hero, &png(1)).unwrap();
+        library.keep().unwrap();
+        let before = folder.files();
+
+        let one = library.remove_images(&[(620, Slot::Portrait)]).unwrap();
+        assert_eq!(one, Removal { removed: 1, failed: 0 });
+        assert!(library.keep().unwrap().is_empty());
+        let left: Vec<_> = folder.files().into_iter().map(|(name, _)| name).collect();
+        assert_eq!(left, ["440p.png", "620_hero.png", "620_logo.png"]);
+
+        library.undo_removal().unwrap();
+        assert_eq!(folder.files(), before);
+        // L'image de l'app peut toujours être rétablie après un retrait annulé.
+        library.remove_images(&[(620, Slot::Hero)]).unwrap();
+        library.undo_removal().unwrap();
+        assert!(library.restore(620, Slot::Hero).unwrap());
+    }
+
+    #[test]
+    fn undoing_a_removal_never_replaces_a_newer_image() {
+        let folder = Folder::new();
+        folder.write("620p.jpg", b"retiree");
+        let library = folder.library();
+        library.remove_images(&[(620, Slot::Portrait)]).unwrap();
+        library.apply(620, Slot::Portrait, &png(2)).unwrap();
+        library.undo_removal().unwrap();
+        assert_eq!(folder.files(), [file("620p.png", &png(2).bytes)]);
+    }
+
+    #[test]
+    fn reset_clears_steam_games_only() {
+        let folder = Folder::new();
+        for name in ["620p.png", "620.jpg", "440_hero.png", "2147483648p.png", "620.json"] {
+            folder.write(name, b"x");
+        }
+        let library = folder.library();
+        library.keep().unwrap();
+        // Une image perdue par Steam et encore gardée ne doit pas revenir non plus.
+        fs::remove_file(library.folder().join("440_hero.png")).unwrap();
+        assert!(library.custom_images().iter().any(|image| image.non_steam));
+
+        assert_eq!(library.reset().unwrap(), Removal { removed: 2, failed: 0 });
+        assert!(library.keep().unwrap().is_empty());
+        assert_eq!(folder.files(), [file("2147483648p.png", b"x"), file("620.json", b"x")]);
+
+        purge_removed(&folder.0.join("data")).unwrap();
+        library.undo_removal().unwrap();
+        assert_eq!(folder.files().len(), 2);
+    }
+
+    #[test]
+    fn only_a_replaced_custom_image_counts_as_previous() {
+        let folder = Folder::new();
+        folder.write("620p.png", b"autre outil");
+        let library = folder.library();
+        library.apply(620, Slot::Portrait, &png(1)).unwrap();
+        library.apply(620, Slot::Hero, &png(1)).unwrap();
+        let previous: Vec<_> = library.custom_images().iter().map(|i| i.had_previous).collect();
+        assert_eq!(previous, [true, false]);
     }
 
     #[test]
