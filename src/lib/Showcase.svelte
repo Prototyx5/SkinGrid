@@ -27,12 +27,14 @@
   import Library from "./Library.svelte";
   import LinkedText from "./LinkedText.svelte";
   import Media from "./Media.svelte";
+  import RestartSteam from "./RestartSteam.svelte";
   import RemoveMenu from "./RemoveMenu.svelte";
   import { readChoice, readFlag, readNumber, writeChoice, writeFlag, writeNumber } from "./preferences";
   import { normalize } from "./search";
   import Settings from "./Settings.svelte";
   import { heroSources } from "./steam-images";
   import Splitter from "./Splitter.svelte";
+  import { steam } from "./steam.svelte";
   import SteamImage from "./SteamImage.svelte";
   import Switch from "./Switch.svelte";
   import Tour from "./Tour.svelte";
@@ -181,6 +183,7 @@
       const id = selected.app_id;
       const images: Images = Object.fromEntries(Object.entries(chosen).filter(([, image]) => image));
       await applyImages(id, selection);
+      steam.changed();
       applied = { ...applied, [id]: { ...applied[id], ...images } };
       // Une autre image a pu être choisie pendant l'envoi : elle reste à appliquer.
       const later = Object.entries(choices[id] ?? {}).filter(([slot, image]) => image && image !== images[slot as Slot]);
@@ -200,12 +203,17 @@
     run("restore", async () => {
       const id = selected.app_id;
       await restoreImages(id);
+      steam.changed();
       choices = { ...choices, [id]: {} };
       applied = { ...applied, [id]: {} };
       done = false;
       await customs.load();
       return t.game.restored;
     });
+
+  const applyState = $derived(
+    working === "apply" ? "busy" : selection.length ? "ready" : done ? "done" : "empty",
+  );
 
   async function remove(slots: Slot[]) {
     notice = undefined;
@@ -402,21 +410,23 @@
         <div class="text">
           <h1 title={selected.name}>{selected.name}</h1>
           <div class="row" data-tour="actions">
-            {#if done && !selection.length}
-              <span class="pill done"><Icon name="check" />{t.game.inSteam}</span>
-            {:else}
-              <button
-                class="pill primary"
-                disabled={!selection.length || !!working}
-                aria-busy={working === "apply"}
-                aria-describedby="game-status"
-                onclick={apply}
-              >
-                <Icon name={working === "apply" ? "spinner" : "apply"} />{working === "apply"
-                  ? t.game.applying
-                  : t.game.apply(selection.length)}
-              </button>
-            {/if}
+            <!-- Le même bouton passe par tous les états : le focus du clavier ne se perd pas. -->
+            <button
+              class={["pill", applyState === "done" ? "done" : "primary"]}
+              disabled={applyState === "empty" || (!!working && working !== "apply")}
+              aria-disabled={applyState !== "ready"}
+              aria-busy={applyState === "busy"}
+              aria-describedby="game-status"
+              onclick={() => applyState === "ready" && !working && apply()}
+            >
+              {#if applyState === "busy"}
+                <Icon name="spinner" />{t.game.applying}
+              {:else if applyState === "done"}
+                <Icon name="check" />{t.game.inSteam}
+              {:else}
+                <Icon name="apply" />{t.game.apply(selection.length)}
+              {/if}
+            </button>
             <button
               class="pill"
               disabled={!savable.length || !!working}
@@ -438,7 +448,8 @@
               />
             {/if}
           </div>
-          <p class="notice" id="game-status" role={notice?.failed ? "alert" : "status"}>
+          <div class="status">
+            <p class="notice" id="game-status" role={notice?.failed ? "alert" : "status"}>
             {#if notice}
               <Icon name={notice.failed ? "warning" : "check"} /><span><LinkedText text={notice.text} /></span>
             {:else if chosenSlots.length}
@@ -446,7 +457,9 @@
             {:else}
               <span>{t.game.chooseFirst}</span>
             {/if}
-          </p>
+            </p>
+            <RestartSteam />
+          </div>
         </div>
       </div>
       {#key `${selected.app_id} ${visit}`}
@@ -475,12 +488,14 @@
     {#if customs.removal}
       <div class="toast">
         <p>{t.removal.message(customs.removal)}</p>
-        <button class="pill" onclick={() => (customs.removal = undefined)}><Icon name="close" />{t.close}</button>
         {#if customs.removal.removed}
           <button class="pill primary" disabled={customs.removing} onclick={customs.undoRemoval}>
             <Icon name="undo" />{t.removal.undo}
           </button>
         {/if}
+        <button class="pill icon" aria-label={t.close} title={t.close} onclick={() => (customs.removal = undefined)}>
+          <Icon name="close" />
+        </button>
       </div>
     {/if}
     {#if customs.keepError}
@@ -688,10 +703,10 @@
   }
   select {
     min-width: 0;
-    height: 36px;
-    padding: 0 10px;
+    height: 44px;
+    padding: 0 12px;
     border: 1px solid rgb(255 255 255 / 0.45);
-    border-radius: 18px;
+    border-radius: 22px;
     background: #1a1d24;
     color: inherit;
     font: inherit;
@@ -734,10 +749,18 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    min-height: 1.45em;
-    margin-top: 10px;
     font-size: 14px;
     overflow-wrap: anywhere;
+  }
+  /* Hauteur du bouton de redémarrage : les images ne bougent pas quand il apparaît. */
+  .status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    min-height: 36px;
+    margin-top: 8px;
+    font-size: 14px;
   }
   .text {
     flex: 1;

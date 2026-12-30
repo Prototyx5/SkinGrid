@@ -118,6 +118,8 @@ export const removeImages = (places: Place[]) => invoke<Removal>("remove_images"
 export const resetImages = () => invoke<Removal>("reset_images");
 /** Remet les images du dernier retrait. */
 export const undoRemoval = () => invoke<void>("undo_removal");
+/** Ferme puis relance Steam. */
+export const restartSteam = () => invoke<void>("restart_steam");
 export const applyImages = (appId: number, choices: Choice[]) =>
   invoke<void>("apply_images", { appId, choices });
 export const restoreImages = (appId: number) => invoke<void>("restore_images", { appId });

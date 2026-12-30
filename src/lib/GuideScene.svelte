@@ -6,10 +6,16 @@
   import { i18n } from "./i18n/index.svelte";
 
   /**
-   * Petite animation d'une étape du guide. Sans animation, chaque dessin montre son état
-   * final : c'est ce que voient les personnes qui ont réduit les mouvements.
+   * Petite animation d'une étape du guide. Avec `still`, chaque dessin montre son état
+   * final : c'est ce que voient d'abord les personnes qui ont réduit les mouvements.
    */
-  let { scene, kind, paused }: { scene: Scene; kind: "steam" | "grid"; paused: boolean } = $props();
+  interface Props {
+    scene: Scene;
+    kind: "steam" | "grid";
+    paused: boolean;
+    still: boolean;
+  }
+  let { scene, kind, paused, still }: Props = $props();
 
   const t = $derived(i18n.t.guide.scene);
   const site = $derived(kind === "steam" ? "steamcommunity.com/dev/apikey" : "steamgriddb.com");
@@ -45,7 +51,7 @@
   </g>
 {/snippet}
 
-<svg viewBox="0 0 480 244" class={[scene, { paused }]} aria-hidden="true">
+<svg viewBox="0 0 480 244" class={["animated", scene, { paused, still }]} aria-hidden="true">
   {#if scene === "signIn"}
     {@render browser(site)}
     <circle cx="240" cy="104" r="24" fill="#2b313d" />
@@ -160,10 +166,16 @@
 
   /* Tous les mouvements partagent la même durée : chaque dessin est une petite boucle. */
   svg :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys) {
-    animation: none 5.5s ease-in-out infinite;
+    /* Propriétés séparées : la compilation perd la durée d'un `animation` sans nom. */
+    animation-duration: 5.5s;
+    animation-timing-function: ease-in-out;
+    animation-iteration-count: infinite;
   }
   .paused :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys) {
     animation-play-state: paused !important;
+  }
+  .still :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys) {
+    animation-name: none !important;
   }
   .ring {
     fill: none;

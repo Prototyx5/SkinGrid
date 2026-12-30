@@ -5,8 +5,9 @@
 A Windows app to choose the images of your Steam library, with artwork from [SteamGridDB](https://www.steamgriddb.com). [En français](#en-français).
 
 - Lists the games you own and the ones your Steam family shares with you.
-- Shows vertical grids, horizontal grids and heroes, with filters for NSFW and animated images.
+- Shows covers, wide covers and banners (grids, horizontal grids and heroes on SteamGridDB), with filters for NSFW and animated images.
 - Applies images directly in Steam, or downloads them. The previous image can be restored.
+- Restarts Steam for you, so that it shows the new images.
 - Removes custom images, for one game or for all of them, to go back to Steam's original artwork.
 - Recognizes custom images set by other tools, and can put your images back if Steam loses them.
 - Finds the games you haven't customized yet.

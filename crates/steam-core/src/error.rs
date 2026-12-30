@@ -32,6 +32,10 @@ pub enum Error {
     SteamNotFound,
     #[error("this Steam account was never used on this computer")]
     AccountNotOnComputer,
+    #[error("a game is running")]
+    GameRunning,
+    #[error("Steam did not close")]
+    SteamStillOpen,
     #[error("this file is not a usable image")]
     UnknownImage,
     #[error("too many requests")]
@@ -65,6 +69,8 @@ impl Error {
             Error::NoFamily => "no_family",
             Error::SteamNotFound => "steam_not_found",
             Error::AccountNotOnComputer => "account_not_on_computer",
+            Error::GameRunning => "game_running",
+            Error::SteamStillOpen => "steam_still_open",
             Error::UnknownImage => "unknown_image",
             Error::RateLimited => "rate_limited",
             Error::Status(_) => "status",

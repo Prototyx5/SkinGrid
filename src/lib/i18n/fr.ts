@@ -10,7 +10,12 @@ export const fr: typeof en = {
 
   linkFailed: (target) => ` Impossible d'ouvrir ${target}.`,
 
-  slots: { portrait: "Grid", landscape: "Grid horizontale", hero: "Hero" },
+  slots: { portrait: "Jaquette", landscape: "Jaquette large", hero: "Bannière" },
+  slotHelp: {
+    portrait: "L'image verticale de la bibliothèque. SteamGridDB l'appelle « grid ».",
+    landscape: "L'image horizontale des jeux récents. SteamGridDB l'appelle « horizontal grid ».",
+    hero: "La grande image en haut de la page du jeu. SteamGridDB l'appelle « hero ».",
+  },
 
   header: {
     search: "Rechercher un jeu",
@@ -34,7 +39,7 @@ export const fr: typeof en = {
     changes: "Afficher",
     all: "Tous les jeux",
     unchanged: "Pas encore modifiés",
-    without: { portrait: "Sans Grid modifiée", landscape: "Sans Grid horizontale modifiée", hero: "Sans Hero modifié" },
+    without: { portrait: "Sans jaquette personnalisée", landscape: "Sans jaquette large personnalisée", hero: "Sans bannière personnalisée" },
     searching: "Recherche des jeux qui ont des images…",
     noMatch: "Aucun jeu trouvé",
     clearFilters: "Effacer la recherche et les filtres",
@@ -51,18 +56,18 @@ export const fr: typeof en = {
   },
 
   game: {
-    chosenGrid: "Grid choisie",
+    chosenGrid: "Jaquette choisie",
     apply: (count) => (count > 1 ? `Appliquer ${count} images` : "Appliquer dans Steam"),
     inSteam: "Appliqué dans Steam",
     preview: "Aperçu",
     pending: (slots) => `Pas encore dans Steam : ${slots.join(", ")}.`,
     applying: "Application…",
-    applied: "C'est appliqué. Redémarrez Steam si l'image n'y apparaît pas.",
+    applied: "C'est appliqué. Steam l'affichera après un redémarrage.",
     download: "Télécharger",
     downloading: "Enregistrement…",
     downloaded: (folder) => `Enregistré dans [${folder}](folder:saved)`,
     restore: "Remettre celles d'avant SkinGrid",
-    restored: "Les images d'avant sont rétablies. Redémarrez Steam si elles n'y apparaissent pas.",
+    restored: "Les images d'avant sont rétablies. Steam les affichera après un redémarrage.",
     chooseFirst: "Choisissez une image ci-dessous, puis appliquez-la dans Steam.",
   },
 
@@ -75,6 +80,9 @@ export const fr: typeof en = {
     size: "Taille des images",
     small: "Petites images",
     large: "Grandes images",
+    display: "Filtres",
+    noAnimated: "Sans images animées",
+    removeFilter: (filter) => `Retirer le filtre : ${filter}`,
     current: "Dans Steam",
     chosen: "Choisie",
     remove: (slot) => `Retirer de Steam : ${slot}`,
@@ -131,6 +139,9 @@ export const fr: typeof en = {
     tourHelp: "Revoir en une minute comment l'app fonctionne.",
     startTour: "Lancer la visite",
     connection: "Compte et clés",
+    unsaved: "Vos changements ne sont pas enregistrés.",
+    discard: "Fermer sans enregistrer",
+    stay: "Continuer",
   },
 
   removal: {
@@ -145,7 +156,7 @@ export const fr: typeof en = {
           (game && !failed
             ? `${game} : ${slots.map((slot) => fr.slots[slot]).join(", ")}, ${removed > 1 ? "images retirées" : "image retirée"} de Steam.`
             : `${removed > 1 ? `${removed} images retirées` : "1 image retirée"} de Steam.`),
-        removed && "Redémarrez Steam si vous voyez encore les anciennes.",
+        removed && "Steam les affiche peut-être encore jusqu'à son redémarrage.",
         failed &&
           `${failed > 1 ? `${failed} images n'ont pas pu être retirées` : "1 image n'a pas pu être retirée"}. Fermez Steam, puis réessayez.`,
         !removed && !failed && "Il n'y avait plus rien à retirer.",
@@ -224,6 +235,12 @@ export const fr: typeof en = {
     },
   },
 
+  restart: {
+    action: "Redémarrer Steam",
+    busy: "Redémarrage de Steam…",
+    done: "Steam redémarre",
+  },
+
   putBack: {
     message: (count, games) =>
       `${count > 1 ? `${count} images avaient disparu de Steam et ont été remises` : "1 image avait disparu de Steam et a été remise"}${games.length ? ` : ${games.join(", ")}` : ""}.`,
@@ -258,9 +275,9 @@ export const fr: typeof en = {
       source: ["Les jeux de votre famille", "Passez sur Famille pour voir les jeux que votre famille Steam partage avec vous."],
       slots: [
         "Trois types d'images",
-        "Grid est la jaquette verticale, Grid horizontale la version large, et Hero la bannière en haut de la page du jeu.",
+        "La jaquette est l'image verticale de la bibliothèque, la jaquette large sa version horizontale, et la bannière la grande image en haut de la page du jeu.",
       ],
-      filters: ["Les filtres", "Affichez seulement les images NSFW, ou masquez les images animées."],
+      filters: ["Affichage et filtres", "Affichez seulement les images NSFW, masquez les images animées ou changez la taille des images."],
       results: ["Choisir une image", "Cliquez sur une image pour la choisir. La loupe l'affiche en grand."],
       actions: ["Utiliser vos images", "Appliquez-les dans Steam ou téléchargez-les. Le bouton Retirer fait revenir les images d'origine."],
       settings: ["Les réglages", "Changez la langue, ou laissez l'app remettre vos images si Steam les perd."],
@@ -284,6 +301,8 @@ export const fr: typeof en = {
     steam_not_found: "Steam est introuvable sur cet ordinateur.",
     account_not_on_computer:
       "Ce compte Steam n'a jamais été utilisé sur cet ordinateur. Connectez-le d'abord dans Steam.",
+    game_running: "Un jeu est en cours. Quittez-le avant de redémarrer Steam.",
+    steam_still_open: "Steam ne s'est pas fermé. Fermez-le vous-même, puis réessayez.",
     unknown_image: "Cette image n'est pas utilisable. Choisissez-en une autre.",
     rate_limited: "Trop de requêtes envoyées. Réessayez dans quelques minutes.",
     timeout: "Le serveur met trop de temps à répondre. Réessayez dans un instant.",

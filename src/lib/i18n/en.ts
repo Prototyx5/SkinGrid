@@ -11,7 +11,12 @@ export const en = {
 
   linkFailed: (target: string) => ` Couldn't open ${target}.`,
 
-  slots: { portrait: "Grid", landscape: "Horizontal grid", hero: "Hero" },
+  slots: { portrait: "Cover", landscape: "Wide cover", hero: "Banner" },
+  slotHelp: {
+    portrait: "The vertical image in the library. SteamGridDB calls it a grid.",
+    landscape: "The horizontal image of recent games. SteamGridDB calls it a horizontal grid.",
+    hero: "The big image at the top of the game's page. SteamGridDB calls it a hero.",
+  },
 
   header: {
     search: "Search for a game",
@@ -35,7 +40,7 @@ export const en = {
     changes: "Show",
     all: "All games",
     unchanged: "Not customized yet",
-    without: { portrait: "No custom grid", landscape: "No custom horizontal grid", hero: "No custom hero" },
+    without: { portrait: "No custom cover", landscape: "No custom wide cover", hero: "No custom banner" },
     searching: "Looking for games that have images…",
     noMatch: "No games found",
     clearFilters: "Clear search and filters",
@@ -52,18 +57,18 @@ export const en = {
   },
 
   game: {
-    chosenGrid: "Chosen grid",
+    chosenGrid: "Chosen cover",
     apply: (count: number) => (count > 1 ? `Apply ${count} images` : "Apply in Steam"),
     inSteam: "Applied in Steam",
     preview: "Preview",
     pending: (slots: string[]) => `Not in Steam yet: ${slots.join(", ")}.`,
     applying: "Applying…",
-    applied: "Applied. Restart Steam if the image doesn't show up.",
+    applied: "Applied. Steam shows it after a restart.",
     download: "Download",
     downloading: "Downloading…",
     downloaded: (folder: string) => `Saved in [${folder}](folder:saved)`,
     restore: "Put back my previous images",
-    restored: "The previous images are back. Restart Steam if they don't show up.",
+    restored: "The previous images are back. Steam shows them after a restart.",
     chooseFirst: "Choose an image below, then apply it in Steam.",
   },
 
@@ -76,6 +81,9 @@ export const en = {
     size: "Image size",
     small: "Small images",
     large: "Large images",
+    display: "Filters",
+    noAnimated: "No animated images",
+    removeFilter: (filter: string) => `Remove filter: ${filter}`,
     current: "In Steam now",
     chosen: "Chosen",
     remove: (slot: string) => `Remove from Steam: ${slot}`,
@@ -132,6 +140,9 @@ export const en = {
     tourHelp: "See again how the app works, in one minute.",
     startTour: "Start the tour",
     connection: "Account and keys",
+    unsaved: "Your changes aren't saved.",
+    discard: "Close without saving",
+    stay: "Keep editing",
   },
 
   removal: {
@@ -146,7 +157,7 @@ export const en = {
           (game && !failed
             ? `${game}: ${slots.map((slot) => en.slots[slot]).join(", ")} removed from Steam.`
             : `${removed === 1 ? "1 image" : `${removed} images`} removed from Steam.`),
-        removed && "Restart Steam if you still see the old images.",
+        removed && "Steam may still show them until it restarts.",
         failed && `${failed === 1 ? "1 image" : `${failed} images`} couldn't be removed. Close Steam, then try again.`,
         !removed && !failed && "There was nothing left to remove.",
       ]
@@ -221,6 +232,12 @@ export const en = {
     },
   },
 
+  restart: {
+    action: "Restart Steam",
+    busy: "Restarting Steam…",
+    done: "Steam is restarting",
+  },
+
   putBack: {
     message: (count: number, games: string[]) =>
       `${count === 1 ? "1 image was" : `${count} images were`} missing from Steam and ${count === 1 ? "has" : "have"} been put back${games.length ? `: ${games.join(", ")}` : ""}.`,
@@ -255,9 +272,9 @@ export const en = {
       source: ["Your family's games", "Switch to Family to see the games your Steam family shares with you."],
       slots: [
         "Three types of images",
-        "Grid is the vertical cover, Horizontal grid is the wide one, and Hero is the banner at the top of the game's page.",
+        "The cover is the vertical image in the library, the wide cover is its horizontal version, and the banner is the big image at the top of the game's page.",
       ],
-      filters: ["Filters", "Show NSFW images only, or hide animated images."],
+      filters: ["Display and filters", "Show NSFW images only, hide animated images, or change the size of the images."],
       results: ["Choose an image", "Click an image to choose it. The magnifying glass shows it full size."],
       actions: ["Use your images", "Apply them in Steam or download them. The Remove button brings the original images back."],
       settings: ["Settings", "Change the language, or let the app put your images back if Steam loses them."],
@@ -280,6 +297,8 @@ export const en = {
     no_family: "This account isn't in a Steam family.",
     steam_not_found: "Steam wasn't found on this computer.",
     account_not_on_computer: "This Steam account has never been used on this computer. Sign in with it in Steam first.",
+    game_running: "A game is running. Quit it before restarting Steam.",
+    steam_still_open: "Steam didn't close. Close it yourself, then try again.",
     unknown_image: "This image can't be used. Choose another one.",
     rate_limited: "Too many requests. Try again in a few minutes.",
     timeout: "The server is taking too long to answer. Try again in a moment.",

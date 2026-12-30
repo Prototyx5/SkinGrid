@@ -16,6 +16,8 @@ import {
   type Slot,
 } from "./api";
 
+import { steam } from "./steam.svelte";
+
 const key = (appId: number, slot: Slot) => `${appId} ${slot}`;
 
 /** Images personnalisées présentes dans Steam, quel que soit l'outil qui les a posées. */
@@ -74,6 +76,7 @@ export class Customs {
       this.keepError = "";
       if (putBack.length) {
         this.putBack = putBack;
+        steam.changed();
         await this.#read();
       }
     } catch (e) {
@@ -93,6 +96,7 @@ export class Customs {
     this.putBack = [];
     try {
       await takeOffImages(places);
+      steam.changed();
     } catch (e) {
       this.keepError = errorMessage(e);
     }
@@ -105,6 +109,7 @@ export class Customs {
     this.removalError = "";
     try {
       this.removal = await action();
+      steam.changed();
     } catch (e) {
       this.removalError = errorMessage(e);
     } finally {

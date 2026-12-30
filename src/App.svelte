@@ -80,6 +80,7 @@
 {:else}
   <main class="center">
     {#if loading}
+      <Icon name="spinner" />
       <p role="status">{i18n.t.loadingLibrary}</p>
     {:else}
       <p role="alert">{error}</p>

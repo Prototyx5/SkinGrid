@@ -209,6 +209,7 @@ fn main() {
             library::remove_images,
             library::reset_images,
             library::undo_removal,
+            library::restart_steam,
             library::apply_images,
             library::restore_images,
             library::save_images,

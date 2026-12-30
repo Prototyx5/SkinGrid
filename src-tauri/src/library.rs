@@ -9,6 +9,7 @@ use std::{
 use steam_core::{
     accounts,
     artwork::{self, Artwork, CustomImage, Removal, SteamLibrary},
+    client,
     steamgriddb::Slot,
     Error, Language, Result,
 };
@@ -173,6 +174,12 @@ pub fn undo_removal(app: AppHandle) -> Result<()> {
     library.undo_removal()
 }
 
+/// Relance Steam pour qu'il affiche les images changées.
+#[tauri::command(async)]
+pub fn restart_steam() -> Result<()> {
+    client::restart()
+}
+
 #[tauri::command]
 pub async fn apply_images(app: AppHandle, app_id: u32, choices: Vec<Choice>) -> Result<()> {
     let library = library(&app)?;
@@ -214,10 +221,12 @@ pub async fn save_images(
 
 fn label(slot: Slot, language: Language) -> &'static str {
     match (slot, language) {
-        (Slot::Portrait, _) => "grid",
-        (Slot::Landscape, Language::En) => "horizontal grid",
-        (Slot::Landscape, Language::Fr) => "grid horizontale",
-        (Slot::Hero, _) => "hero",
+        (Slot::Portrait, Language::En) => "cover",
+        (Slot::Portrait, Language::Fr) => "jaquette",
+        (Slot::Landscape, Language::En) => "wide cover",
+        (Slot::Landscape, Language::Fr) => "jaquette large",
+        (Slot::Hero, Language::En) => "banner",
+        (Slot::Hero, Language::Fr) => "bannière",
     }
 }
 

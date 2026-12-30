@@ -134,7 +134,7 @@
   }
   .card {
     position: absolute;
-    width: min(29rem, calc(100vw - 2rem));
+    width: min(32rem, calc(100vw - 2rem));
     padding: 22px;
     border: 1px solid #3a404c;
     border-radius: 16px;

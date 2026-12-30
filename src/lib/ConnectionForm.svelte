@@ -9,23 +9,33 @@
     setup: Setup;
     submitLabel: string;
     submitIcon: "save" | "next";
+    /** Vrai si la personne a changé quelque chose sans l'enregistrer. */
+    dirty?: boolean;
     onsaved: (games: Game[]) => void;
   }
-  let { setup, submitLabel, submitIcon, onsaved }: Props = $props();
+  let { setup, submitLabel, submitIcon, dirty = $bindable(false), onsaved }: Props = $props();
 
   const t = $derived(i18n.t.connection);
-  let profile = $state(untrack(() => setup.steam_id ?? setup.accounts[0]?.steam_id ?? ""));
+  const first = untrack(() => setup.steam_id ?? setup.accounts[0]?.steam_id ?? "");
+  let profile = $state(first);
   let steamKey = $state("");
   let steamgriddbKey = $state("");
   let saving = $state(false);
   let error = $state("");
+
+  $effect(() => {
+    dirty = profile !== first || !!steamKey || !!steamgriddbKey;
+  });
+
+  /** Un copier-coller apporte souvent des espaces ou un retour à la ligne. */
+  const clean = (key: string) => key.replace(/\s+/g, "");
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     saving = true;
     error = "";
     try {
-      onsaved(await saveSetup(profile, steamKey, steamgriddbKey));
+      onsaved(await saveSetup(profile, clean(steamKey), clean(steamgriddbKey)));
     } catch (e) {
       error = errorMessage(e);
     } finally {
@@ -56,21 +66,23 @@
     <input bind:value={profile} required spellcheck="false" placeholder={t.accountHint} />
   </label>
 
-  <KeyField
-    kind="steam"
-    label={t.steamKey}
-    help={t.steamKeyHelp}
-    bind:value={steamKey}
-    saved={setup.has_steam_key}
-    required={!setup.has_steam_key}
-  />
-  <KeyField
-    kind="grid"
-    label={t.gridKey}
-    help={t.gridKeyHelp}
-    bind:value={steamgriddbKey}
-    saved={setup.has_steamgriddb_key}
-  />
+  <div class="keys">
+    <KeyField
+      kind="steam"
+      label={t.steamKey}
+      help={t.steamKeyHelp}
+      bind:value={steamKey}
+      saved={setup.has_steam_key}
+      required={!setup.has_steam_key}
+    />
+    <KeyField
+      kind="grid"
+      label={t.gridKey}
+      help={t.gridKeyHelp}
+      bind:value={steamgriddbKey}
+      saved={setup.has_steamgriddb_key}
+    />
+  </div>
 
   {#if error}<p role="alert">{error}</p>{/if}
 
@@ -82,8 +94,20 @@
 
 <style>
   form {
+    container-type: inline-size;
     display: grid;
     gap: 1.1rem;
+  }
+  .keys {
+    display: grid;
+    align-items: start;
+    gap: 1.1rem;
+  }
+  @container (min-width: 34rem) {
+    .keys {
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
   }
   label {
     display: grid;

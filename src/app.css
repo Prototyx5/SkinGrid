@@ -39,11 +39,15 @@ input { font: inherit; color: inherit; }
 .pill.danger:hover:not(:disabled) { border-color: var(--danger); background: var(--danger); color: var(--bg); }
 .pill:active:not(:disabled) { scale: 0.98; }
 .pill.icon { width: 44px; padding: 0; }
+.pill.small { height: 36px; padding: 0 14px; font-size: 13px; }
+.pill[aria-disabled="true"] { cursor: default; }
 .help {
-  display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px;
+  position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px;
   border: 1px solid rgb(255 255 255 / 0.45); border-radius: 50%; background: rgb(10 12 16 / 0.55);
-  font-size: 13px; font-weight: 600; line-height: 1;
+  font-size: 15px; font-weight: 600; line-height: 1;
 }
+/* Zone de clic plus grande que le dessin. */
+.help::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
 .help:hover, .help[aria-expanded="true"] { border-color: #fff; background: #fff; color: var(--bg); }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -53,12 +57,9 @@ form [aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 
 
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { border-radius: 5px; background: #3a404c; }
-@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { :not(.animated, .animated *) { &, &::before { transition: none !important; animation: none !important; } } }
 
-.tabs { display: flex; flex: none; gap: 2px; padding: 4px; border-radius: 24px; background: #1a1d24; }
-.tabs button { height: 36px; padding: 0 18px; border-radius: 20px; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-.tabs button:disabled { opacity: 0.35; }
+.tabs { display: flex; flex: none; gap: 2px; padding: 4px; border-radius: 26px; background: #1a1d24; }
+.tabs button { height: 44px; padding: 0 18px; border-radius: 22px; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.tabs button:disabled { opacity: 0.45; }
 .tabs button[aria-pressed="true"]:not(:disabled) { background: var(--text); color: var(--bg); }
-
-/* Petit panneau ouvert par un bouton, au-dessus du reste. */
-.popup { z-index: 3; border: 1px solid #3a404c; border-radius: 14px; background: #12151b; box-shadow: 0 16px 40px rgb(0 0 0 / 0.5); }

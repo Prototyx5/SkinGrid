@@ -3,12 +3,12 @@
   import { SLOTS, type Filters, type Game, type GridImage, type Slot } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
+  import ImageFilters from "./ImageFilters.svelte";
   import Lightbox from "./Lightbox.svelte";
   import { isVideo } from "./media";
   import Media from "./Media.svelte";
   import { readFlag, writeFlag } from "./preferences";
   import { SlotImages } from "./slot-images.svelte";
-  import Switch from "./Switch.svelte";
 
   interface Props {
     game: Game;
@@ -55,6 +55,8 @@
   );
   const list = $derived(slot.list);
   const inSteam = $derived(current(slot.id));
+  /** Image de Steam reconnue dans la liste : elle n'est alors pas montrée une deuxième fois à part. */
+  const listed = $derived(list.images.find((image) => image.id === applied(slot.id))?.id);
 
   /** Un second clic sur l'image choisie, ou un clic sur celle de Steam, annule le choix. */
   const choose = (image: GridImage) =>
@@ -66,13 +68,23 @@
   });
 </script>
 
+{#snippet remove()}
+  <button
+    class="corner"
+    disabled={removing}
+    aria-label={t.remove(i18n.t.slots[slot.id])}
+    title={t.remove(i18n.t.slots[slot.id])}
+    onclick={() => onremove(slot.id)}><Icon name={removing ? "spinner" : "trash"} /></button
+  >
+{/snippet}
+
 <div class="bar">
   <div class="tabs slots" role="group" aria-label={t.types} data-tour="slots">
     {#each slots as option (option.id)}
       <button
         aria-pressed={slot.id === option.id}
         disabled={option.list.empty}
-        title={option.list.empty ? t.none : undefined}
+        title={option.list.empty ? t.none : i18n.t.slotHelp[option.id]}
         onclick={() => (wanted = option)}
         >{i18n.t.slots[option.id]}{#if chosen[option.id]}<i class="dot" title={t.chosen}
             ><span class="hidden-text">{t.chosen}</span></i
@@ -80,17 +92,16 @@
       >
     {/each}
   </div>
-  <div class="tabs sizes" role="group" aria-label={t.size}>
-    <button aria-pressed={!large} aria-label={t.small} title={t.small} onclick={() => resize(false)}>
-      <Icon name="small" />
-    </button>
-    <button aria-pressed={large} aria-label={t.large} title={t.large} onclick={() => resize(true)}>
-      <Icon name="large" />
-    </button>
-  </div>
-  <div class="filters" data-tour="filters">
-    <Switch bind:checked={filters.nsfw_only} label={t.nsfwOnly} />
-    <Switch bind:checked={filters.animated} label={t.animated} />
+  <div class="view" data-tour="filters">
+    <div class="filters"><ImageFilters bind:filters /></div>
+    <div class="tabs sizes" role="group" aria-label={t.size}>
+      <button aria-pressed={!large} aria-label={t.small} title={t.small} onclick={() => resize(false)}>
+        <Icon name="small" />
+      </button>
+      <button aria-pressed={large} aria-label={t.large} title={t.large} onclick={() => resize(true)}>
+        <Icon name="large" />
+      </button>
+    </div>
   </div>
 </div>
 
@@ -101,7 +112,7 @@
   aria-busy={list.loading}
   data-tour="results"
 >
-  {#if inSteam}
+  {#if inSteam && !listed}
     <div class="tile" style:aspect-ratio={slot.ratio}>
       <button
         class="pick"
@@ -113,20 +124,14 @@
         <Media src={inSteam} />
       </button>
       <span class="badge steam"><Icon name="check" />{t.current}</span>
-      <button
-        class="corner"
-        disabled={removing}
-        aria-label={t.remove(i18n.t.slots[slot.id])}
-        title={t.remove(i18n.t.slots[slot.id])}
-        onclick={() => onremove(slot.id)}><Icon name={removing ? "spinner" : "trash"} /></button
-      >
+      {@render remove()}
     </div>
   {/if}
   {#each list.images as image, index (image.id)}
     <div class="tile" style:aspect-ratio={slot.ratio}>
       <button
         class="pick"
-        aria-pressed={image.id === chosen[slot.id]?.id}
+        aria-pressed={image.id === (chosen[slot.id]?.id ?? listed)}
         aria-label={t.image(index + 1, image.author?.name)}
         title={image.author?.name ? t.by(image.author.name, `${image.width} × ${image.height}`) : undefined}
         onclick={() => choose(image)}
@@ -136,12 +141,13 @@
       </button>
       {#if image.id === chosen[slot.id]?.id}
         <span class="badge pending">{t.chosen}</span>
-      {:else if image.id === applied(slot.id)}
+      {:else if image.id === listed}
         <span class="badge steam"><Icon name="check" />{t.current}</span>
       {:else if isVideo(image.thumb)}
         <span class="badge">{t.isAnimated}</span>
       {/if}
-      <button class="corner zoom" aria-label={t.enlargeImage(index + 1)} title={t.enlarge} onclick={() => (zoomed = index)}>
+      {#if image.id === listed}{@render remove()}{/if}
+      <button class={["corner zoom", { beside: image.id === listed }]} aria-label={t.enlargeImage(index + 1)} title={t.enlarge} onclick={() => (zoomed = index)}>
         <Icon name="zoom" />
       </button>
     </div>
@@ -183,19 +189,30 @@
   .sizes button {
     display: grid;
     place-items: center;
-    width: 40px;
+    width: 44px;
     padding: 0;
   }
   .filters {
+    /* Le panneau des filtres passe au-dessus des images. */
+    position: relative;
+    z-index: 1;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 8px;
+  }
+  /* Les filtres et la taille passent à la ligne ensemble quand la place manque. */
+  .view {
+    display: flex;
+    align-items: center;
     margin-left: auto;
-    gap: 20px;
+    gap: 6px 12px;
   }
   .bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 20px;
+    gap: 6px 12px;
     padding: 0 32px 0 8px;
   }
   .results {
@@ -230,8 +247,8 @@
     right: 8px;
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     background: rgb(10 12 16 / 0.8);
   }
@@ -240,6 +257,9 @@
   }
   .zoom {
     opacity: 0;
+  }
+  .beside {
+    right: 58px;
   }
   @media (hover: none) {
     .zoom {

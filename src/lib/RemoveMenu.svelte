@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Slot } from "./api";
+  import Dropdown from "./Dropdown.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
 
@@ -15,68 +16,39 @@
   let { slots, busy, disabled, onremove, onrestore }: Props = $props();
 
   const t = $derived(i18n.t);
-  const id = $props.id();
-  let open = $state(false);
-  let trigger: HTMLButtonElement;
 
-  function leave(event: FocusEvent & { currentTarget: HTMLElement }) {
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) open = false;
-  }
-
-  function keydown(event: KeyboardEvent) {
-    if (event.key !== "Escape" || !open) return;
-    open = false;
-    trigger.focus();
-  }
-
-  function choose(action: () => void) {
-    // Le bouton choisi disparaît avec le menu : le focus revient à celui qui l'a ouvert.
-    trigger.focus();
-    open = false;
+  function choose(close: () => void, action: () => void) {
+    close();
     action();
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions (le clavier sert seulement à refermer le menu) -->
-<div class="menu" tabindex="-1" onfocusout={leave} onkeydown={keydown}>
-  <button
-    class="pill"
-    bind:this={trigger}
-    aria-expanded={open}
-    aria-controls={id}
-    aria-busy={busy}
-    {disabled}
-    onclick={() => (open = !open)}
-  >
+<Dropdown class="pill" aria-busy={busy} {disabled}>
+  {#snippet trigger()}
     <Icon name={busy ? "spinner" : "trash"} />{busy ? t.removal.removing : t.removal.open}<Icon name="down" />
-  </button>
-  {#if open}
-    <div class="popup" {id}>
+  {/snippet}
+  {#snippet children(close)}
+    <div class="menu">
       <p>{t.removal.explain}</p>
       {#each slots as slot (slot)}
-        <button onclick={() => choose(() => onremove([slot]))}><Icon name="trash" />{t.slots[slot]}</button>
+        <button onclick={() => choose(close, () => onremove([slot]))}><Icon name="trash" />{t.slots[slot]}</button>
       {/each}
       {#if slots.length > 1}
-        <button class="all" onclick={() => choose(() => onremove(slots))}><Icon name="trash" />{t.removal.all(slots.length)}</button>
+        <button class="all" onclick={() => choose(close, () => onremove(slots))}>
+          <Icon name="trash" />{t.removal.all(slots.length)}
+        </button>
       {/if}
       {#if onrestore}
-        <button class="restore" onclick={() => choose(onrestore)}><Icon name="undo" />{t.game.restore}</button>
+        <button class="restore" onclick={() => choose(close, onrestore)}><Icon name="undo" />{t.game.restore}</button>
       {/if}
     </div>
-  {/if}
-</div>
+  {/snippet}
+</Dropdown>
 
 <style>
   .menu {
-    position: relative;
-    outline: 0;
-  }
-  .popup {
-    position: absolute;
-    top: calc(100% + 8px);
-    right: 0;
     display: grid;
-    width: 280px;
+    width: 290px;
     padding: 8px;
   }
   p {
@@ -84,18 +56,18 @@
     font-size: 13px;
     color: var(--muted);
   }
-  .popup button {
+  button {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 42px;
+    min-height: 44px;
     padding: 0 10px;
     border-radius: 9px;
     font-size: 14px;
     font-weight: 600;
     text-align: left;
   }
-  .popup button:hover {
+  button:hover {
     background: #262b35;
   }
   .restore {

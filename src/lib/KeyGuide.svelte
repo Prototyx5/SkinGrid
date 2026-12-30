@@ -22,7 +22,15 @@
   const id = $props.id();
   let dialog: HTMLDialogElement;
   let index = $state(0);
+  /** Mouvements réduits dans Windows : l'animation attend que la personne la lance. */
+  let still = $state(matchMedia("(prefers-reduced-motion: reduce)").matches);
   let paused = $state(false);
+  const stopped = $derived(paused || still);
+
+  function toggle() {
+    paused = !stopped;
+    still = false;
+  }
   let finished = false;
   const steps = $derived(t[kind].steps);
   const last = $derived(index === steps.length - 1);
@@ -59,13 +67,13 @@
     </div>
 
     <div class="stage">
-      {#key index}<GuideScene scene={scenes[kind][index]} {kind} {paused} />{/key}
+      {#key index}<GuideScene scene={scenes[kind][index]} {kind} {paused} {still} />{/key}
       <button
         class="playback"
         type="button"
-        aria-label={paused ? t.play : t.pause}
-        title={paused ? t.play : t.pause}
-        onclick={() => (paused = !paused)}><Icon name={paused ? "play" : "pause"} /></button
+        aria-label={stopped ? t.play : t.pause}
+        title={stopped ? t.play : t.pause}
+        onclick={toggle}><Icon name={stopped ? "play" : "pause"} /></button
       >
     </div>
 
@@ -136,18 +144,13 @@
     bottom: 10px;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
     background: rgb(10 12 16 / 0.8);
   }
   .playback:hover {
     background: #3a404c;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .playback {
-      display: none;
-    }
   }
   /* Même hauteur à chaque étape : les boutons ne bougent pas sous la souris. */
   .step {

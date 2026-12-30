@@ -3,6 +3,7 @@
 pub mod accounts;
 pub mod api;
 pub mod artwork;
+pub mod client;
 mod error;
 pub mod family;
 mod http;
