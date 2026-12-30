@@ -51,7 +51,7 @@ export const fr: typeof en = {
   family: {
     loading: "Chargement de la famille…",
     invite:
-      "Connectez-vous à Steam pour voir les jeux que votre famille partage. La connexion se fait sur le site de Steam et reste sur cet ordinateur.",
+      "Connectez-vous à Steam pour voir les jeux que votre famille partage. La connexion se fait sur le site de Steam et reste sur cet ordinateur. Pour éviter de taper votre mot de passe, scannez le QR code de la page de Steam avec l'app Steam de votre téléphone.",
     logIn: "Se connecter à Steam",
   },
 

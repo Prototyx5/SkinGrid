@@ -52,7 +52,7 @@ export const en = {
   family: {
     loading: "Loading your family's games…",
     invite:
-      "Sign in to Steam to see the games your family shares. You sign in on Steam's own website, and the session stays on this computer.",
+      "Sign in to Steam to see the games your family shares. You sign in on Steam's own website, and the session stays on this computer. To skip typing your password, scan the QR code on Steam's page with the Steam app on your phone.",
     logIn: "Sign in to Steam",
   },
 
