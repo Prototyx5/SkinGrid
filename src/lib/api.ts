@@ -126,6 +126,11 @@ export const resetImages = () => invoke<Removal>("reset_images");
 /** Remet les images du dernier retrait. */
 export const undoRemoval = () => invoke<void>("undo_removal");
 /** Ferme puis relance Steam. */
+/** Dit à l'app si fermer la fenêtre ferait perdre quelque chose. */
+export const setUnsaved = (unsaved: boolean) => invoke<void>("set_unsaved", { unsaved });
+/** Ferme l'app sans plus rien demander. */
+export const quit = () => invoke<void>("quit");
+
 export const restartSteam = () => invoke<void>("restart_steam");
 export const applyImages = (appId: number, choices: Choice[]) =>
   invoke<void>("apply_images", { appId, choices });

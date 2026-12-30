@@ -29,7 +29,7 @@
   title={t.account}
   missing={!setup.steam_id}
   bind:editing
-  help={t.accountDetail(!!known, games, family)}
+  help={t.accountDetail(games, family)}
   onsave={async () => {
     const result = await saveSetup(profile, "", "");
     draft = undefined;

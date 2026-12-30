@@ -3,9 +3,11 @@
   import { errorMessage, getPreferences, getSetup, listGames, setLanguage, type Game, type Setup } from "./lib/api";
   import { i18n, type Language } from "./lib/i18n/index.svelte";
   import Icon from "./lib/Icon.svelte";
+  import QuitDialog from "./lib/QuitDialog.svelte";
   import LanguageChoice from "./lib/LanguageChoice.svelte";
   import SetupScreen from "./lib/SetupScreen.svelte";
   import Showcase from "./lib/Showcase.svelte";
+  import { unsaved } from "./lib/unsaved.svelte";
   import { updates } from "./lib/updates.svelte";
 
   let setup = $state<Setup>();
@@ -67,8 +69,10 @@
   }
 
   onMount(start);
+  unsaved.watch();
 </script>
 
+{#if unsaved.asking}<QuitDialog />{/if}
 {#if asking === "language"}
   <LanguageChoice onchoose={chooseLanguage} />
 {:else if asking === "connection" && setup}

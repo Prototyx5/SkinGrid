@@ -16,7 +16,8 @@ use steam_core::{
     steamgriddb::{Filters, ImagePage, Slot, SteamGridDb},
     Error, Language, Result,
 };
-use tauri::AppHandle;
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Emitter, Manager, State, Window, WindowEvent};
 
 /// Les clés elles-mêmes ne sont jamais renvoyées à l'interface.
 #[derive(Serialize)]
@@ -173,12 +174,42 @@ async fn list_images(app_id: u32, slot: Slot, filters: Filters, page: u32) -> Re
     steamgriddb(&key)?.images(app_id, slot, filters, page).await
 }
 
+/// Vrai tant que fermer la fenêtre ferait perdre quelque chose. L'interface le tient à jour.
+#[derive(Default)]
+struct Unsaved(AtomicBool);
+
+#[tauri::command]
+fn set_unsaved(state: State<Unsaved>, unsaved: bool) {
+    state.0.store(unsaved, Ordering::Relaxed);
+}
+
+/// La personne a confirmé : la fenêtre se ferme sans repasser par `ask_before_closing`.
+#[tauri::command]
+fn quit(window: Window) {
+    let _ = window.destroy();
+}
+
+/// Sans rien à perdre, la fenêtre se ferme normalement, même si l'interface ne répond plus.
+fn ask_before_closing(window: &Window, event: &WindowEvent) {
+    let WindowEvent::CloseRequested { api, .. } = event else { return };
+    if window.label() != "main" || !window.state::<Unsaved>().0.load(Ordering::Relaxed) {
+        return;
+    }
+    api.prevent_close();
+    // Fermée depuis la barre des tâches, la fenêtre peut être réduite : la question doit se voir.
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    let _ = window.emit("close-asked", ());
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(session::Session::default())
         .manage(links::SavedFolder::default())
         .manage(library::Imports::default())
+        .manage(Unsaved::default())
+        .on_window_event(ask_before_closing)
         .setup(|app| {
             let app = app.handle().clone();
             // Sans gravité en cas d'échec : le prochain retrait efface aussi ces images.
@@ -194,6 +225,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             get_preferences,
+            set_unsaved,
+            quit,
             set_language,
             get_setup,
             save_setup,

@@ -39,6 +39,7 @@
   import SteamImage from "./SteamImage.svelte";
   import Switch from "./Switch.svelte";
   import Tour from "./Tour.svelte";
+  import { unsaved } from "./unsaved.svelte";
   import { updates } from "./updates.svelte";
 
   interface Props {
@@ -274,8 +275,20 @@
 
   onMount(() => customs.load());
 
+  const names = $derived(new Map([...games, ...(family.games ?? [])].map((game) => [game.app_id, game.name])));
+
+  $effect(() => {
+    const waiting = Object.entries(choices)
+      .map(([id, images]) => ({ id: Number(id), count: Object.values(images).filter(Boolean).length }))
+      .filter(({ count }) => count);
+    unsaved.images = {
+      count: waiting.reduce((total, { count }) => total + count, 0),
+      games: waiting.map(({ id }) => names.get(id)).filter((name) => name !== undefined),
+    };
+    return () => (unsaved.images = { count: 0, games: [] });
+  });
+
   const putBackGames = $derived.by(() => {
-    const names = new Map([...games, ...(family.games ?? [])].map((game) => [game.app_id, game.name]));
     const known = [...new Set(customs.putBack.map((place) => names.get(place.app_id)))].filter((name) => name !== undefined);
     return known.length > 4 ? [...known.slice(0, 4), "…"] : known;
   });

@@ -9,6 +9,7 @@
   import Icon from "./Icon.svelte";
   import ImagesCard from "./ImagesCard.svelte";
   import KeyCard from "./KeyCard.svelte";
+  import { unsaved } from "./unsaved.svelte";
   import { updates } from "./updates.svelte";
 
   interface Props {
@@ -31,6 +32,10 @@
   /** Cartes où une saisie n'est pas enregistrée. */
   let drafts = $state({ account: false, steam: false, grid: false });
   const dirty = $derived(Object.values(drafts).some(Boolean));
+  $effect(() => {
+    unsaved.settings = dirty;
+    return () => (unsaved.settings = false);
+  });
   /** Ce que la personne allait faire en quittant les réglages, en attente de sa réponse. */
   let leaving = $state<() => void>();
 

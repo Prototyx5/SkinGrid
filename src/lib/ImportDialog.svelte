@@ -21,6 +21,7 @@
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import Switch from "./Switch.svelte";
+  import { unsaved } from "./unsaved.svelte";
 
   interface Props {
     source: Source;
@@ -115,7 +116,11 @@
     }
   }
 
-  onMount(() => dialog.showModal());
+  onMount(() => {
+    dialog.showModal();
+    unsaved.importing = true;
+    return () => (unsaved.importing = false);
+  });
 </script>
 
 <dialog bind:this={dialog} {onclose} aria-labelledby="{id}-title">
@@ -151,7 +156,7 @@
 
   <div class="side">
     <h2 id="{id}-title">{t.title}</h2>
-    <p>{t.detected(i18n.t.slots[detected].toLowerCase(), fits(source, detected))}</p>
+    <p>{t.where}</p>
     <div class="slots" role="group" aria-label={i18n.t.images.types}>
       {#each SLOTS as option (option)}
         <button aria-pressed={slot === option} title={i18n.t.slotHelp[option]} onclick={() => place(option)}>
@@ -176,7 +181,6 @@
             step="any"
             bind:value={() => crop.width, (width) => (crop = resize(source, slot, crop, width))}
           />
-          <p>{t.howTo}</p>
         {:else}
           <p>{right ? t.right : t.wrong}</p>
         {/if}

@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import KeyField from "./KeyField.svelte";
   import LinkedText from "./LinkedText.svelte";
+  import { unsaved } from "./unsaved.svelte";
 
   interface Props {
     setup: Setup;
@@ -13,11 +14,19 @@
   let { setup, onsaved }: Props = $props();
 
   const t = $derived(i18n.t.connection);
-  let profile = $state(untrack(() => setup.steam_id ?? setup.accounts[0]?.steam_id ?? ""));
+  const suggested = untrack(() => setup.steam_id ?? setup.accounts[0]?.steam_id ?? "");
+  let profile = $state(suggested);
   let steamKey = $state("");
   let steamgriddbKey = $state("");
   let saving = $state(false);
   let error = $state("");
+
+  $effect(() => {
+    // Un des comptes proposés se rechoisit d'un clic : seul un texte tapé serait perdu.
+    const typed = profile !== suggested && !setup.accounts.some((account) => account.steam_id === profile);
+    unsaved.settings = !!steamKey || !!steamgriddbKey || typed;
+    return () => (unsaved.settings = false);
+  });
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
