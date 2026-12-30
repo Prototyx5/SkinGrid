@@ -72,6 +72,10 @@ export const fr: typeof en = {
   },
 
   images: {
+    import: "Importer",
+    importHelp: "Choisir une image sur cet ordinateur, en PNG, JPEG ou WebP",
+    useAs: (size) => `Image importée${size && ` (${size})`}. L'utiliser comme :`,
+    unchoose: "Ne plus choisir cette image",
     types: "Type d'image",
     none: "Aucune image avec ces filtres",
     nsfwOnly: "NSFW uniquement",
@@ -93,7 +97,7 @@ export const fr: typeof en = {
     enlarge: "Agrandir",
     enlargeImage: (number) => `Agrandir l'image ${number}`,
     loading: "Chargement des images…",
-    empty: "SteamGridDB n'a aucune image pour ce jeu avec ces filtres.",
+    empty: "SteamGridDB n'a aucune image pour ce jeu avec ces filtres. Vous pouvez en importer une de cet ordinateur.",
     more: "Afficher plus d'images",
   },
 
@@ -314,7 +318,7 @@ export const fr: typeof en = {
       "Ce compte Steam n'a jamais été utilisé sur cet ordinateur. Connectez-le d'abord dans Steam.",
     game_running: "Un jeu est en cours. Quittez-le avant de redémarrer Steam.",
     steam_still_open: "Steam ne s'est pas fermé. Fermez-le vous-même, puis réessayez.",
-    unknown_image: "Cette image n'est pas utilisable. Choisissez-en une autre.",
+    unknown_image: "Cette image n'est pas utilisable. Choisissez un fichier PNG, JPEG ou WebP.",
     rate_limited: "Trop de requêtes envoyées. Réessayez dans quelques minutes.",
     timeout: "Le serveur met trop de temps à répondre. Réessayez dans un instant.",
     bad_response: "Le serveur a envoyé une réponse inattendue. Réessayez dans un instant.",

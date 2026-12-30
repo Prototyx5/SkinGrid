@@ -4,6 +4,7 @@
   import {
     applyImages,
     errorMessage,
+    fullImage,
     openLink,
     restoreImages,
     saveImages,
@@ -294,7 +295,7 @@
       {#key `${selected.app_id} ${chosen.hero?.url ?? customHero}`}
         <div transition:fade={{ duration: 200 }}>
           {#if chosen.hero}
-            <img src={chosen.hero.url} alt="" />
+            <img src={fullImage(chosen.hero)} alt="" />
           {:else}
             <SteamImage sources={heroSources(selected.app_id, customHero)} />
           {/if}
@@ -400,7 +401,7 @@
       <div class="title">
         <div class="chosen">
           {#if chosen.portrait}
-            {#key chosen.portrait.id}<Media src={chosen.portrait.url} alt={t.game.chosenGrid} />{/key}
+            {#key chosen.portrait.id}<Media src={fullImage(chosen.portrait)} alt={t.game.chosenGrid} />{/key}
           {:else}
             <Cover
               appId={selected.app_id}

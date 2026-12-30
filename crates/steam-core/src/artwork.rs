@@ -47,6 +47,28 @@ impl Artwork {
         Ok(Self { bytes, format })
     }
 
+    /// Lit une image choisie sur l'ordinateur.
+    pub fn open(path: &Path) -> Result<Self> {
+        // Une erreur de lecture n'est pas un problème d'enregistrement.
+        let size = fs::metadata(path).map_err(|_| Error::UnknownImage)?.len();
+        if size > MAX_SIZE as u64 {
+            return Err(Error::UnknownImage);
+        }
+        Self::from_bytes(fs::read(path).map_err(|_| Error::UnknownImage)?)
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    pub fn mime(&self) -> &'static str {
+        match self.format {
+            Format::Png => "image/png",
+            Format::Jpeg => "image/jpeg",
+            Format::Webp => "image/webp",
+        }
+    }
+
     /// Télécharge une image de SteamGridDB, et d'aucun autre site.
     pub async fn download(url: &str) -> Result<Self> {
         let url = Url::parse(url).map_err(|_| Error::UnknownImage)?;
@@ -332,11 +354,7 @@ impl SteamLibrary {
             .map(|name| self.grid.join(name))
             .max_by_key(|path| fs::metadata(path).map_or(0, |data| stamp(&data).1))?;
         let artwork = Artwork::from_bytes(fs::read(newest).ok()?).ok()?;
-        let mime = match artwork.format {
-            Format::Png => "image/png",
-            Format::Jpeg => "image/jpeg",
-            Format::Webp => "image/webp",
-        };
+        let mime = artwork.mime();
         Some((artwork.bytes, mime))
     }
 
@@ -634,6 +652,26 @@ mod tests {
         let names: Vec<_> = folder.files().into_iter().map(|(name, _)| name).collect();
         assert_eq!(names, ["5.jpg", "5_hero.png"]);
         assert!(matches!(Artwork::from_bytes(b"<html>".to_vec()), Err(Error::UnknownImage)));
+    }
+
+    #[test]
+    fn an_image_from_the_computer_is_kept_and_restored_like_any_other() {
+        let folder = Folder::new();
+        let library = folder.library();
+        let source = folder.0.join("Ma jaquette été.PNG");
+        fs::write(&source, &png(9).bytes).unwrap();
+        // L'identifiant d'un jeu que SteamGridDB ne connaît pas n'a rien de particulier.
+        library.apply(3_999_999, Slot::Portrait, &Artwork::open(&source).unwrap()).unwrap();
+        library.keep().unwrap();
+        fs::remove_file(&source).unwrap();
+        fs::remove_dir_all(library.folder()).unwrap();
+        assert_eq!(library.keep().unwrap(), [(3_999_999, Slot::Portrait)]);
+        assert_eq!(folder.files(), [file("3999999p.png", &png(9).bytes)]);
+        assert!(library.restore(3_999_999, Slot::Portrait).unwrap());
+
+        fs::write(&source, b"GIF89a").unwrap();
+        assert!(matches!(Artwork::open(&source), Err(Error::UnknownImage)));
+        assert!(matches!(Artwork::open(&folder.0.join("absente.png")), Err(Error::UnknownImage)));
     }
 
     #[test]

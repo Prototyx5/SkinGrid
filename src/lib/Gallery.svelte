@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { untrack } from "svelte";
-  import { SLOTS, type Filters, type Game, type GridImage, type Slot } from "./api";
+  import { onDestroy, untrack } from "svelte";
+  import { closestSlot, errorMessage, importImage, isImported, SLOTS, type Filters, type Game, type GridImage, type Slot } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import ImageFilters from "./ImageFilters.svelte";
@@ -52,13 +52,47 @@
   let zoomed = $state<number>();
   /** Onglet demandé par la personne. Il cède la place s'il est vide. */
   let wanted = $state(untrack(() => slots.find(({ id }) => id === start)));
+  /** Une image choisie ou déjà dans Steam compte, même si SteamGridDB n'a rien. */
+  const isEmpty = ({ id, list }: (typeof slots)[number]) => list.empty && !chosen[id] && !current(id);
   const slot = $derived(
-    wanted && !wanted.list.empty ? wanted : (slots.find(({ list }) => !list.empty) ?? slots[0]),
+    wanted && !isEmpty(wanted) ? wanted : (slots.find((option) => !isEmpty(option)) ?? slots[0]),
   );
   const list = $derived(slot.list);
   const inSteam = $derived(current(slot.id));
   /** Image de Steam reconnue dans la liste : elle n'est alors pas montrée une deuxième fois à part. */
   const listed = $derived(list.images.find((image) => image.id === applied(slot.id))?.id);
+
+  /** Image de l'ordinateur choisie pour cet emplacement. */
+  const imported = $derived(isImported(chosen[slot.id]) ? chosen[slot.id] : undefined);
+
+  let importing = $state(false);
+  let importError = $state("");
+  let left = false;
+  onDestroy(() => (left = true));
+
+  async function pickImage() {
+    importing = true;
+    importError = "";
+    try {
+      const image = await importImage();
+      // Si un autre jeu a été ouvert entre-temps, l'image ne doit pas lui revenir.
+      if (image && !left) use(image, closestSlot(image));
+    } catch (e) {
+      importError = errorMessage(e);
+    } finally {
+      importing = false;
+    }
+  }
+
+  function use(image: GridImage, id: Slot) {
+    onchoose(id, image);
+    wanted = slots.find((option) => option.id === id);
+  }
+
+  function move(image: GridImage, to: Slot) {
+    onchoose(slot.id, undefined);
+    use(image, to);
+  }
 
   /** Un second clic sur l'image choisie, ou un clic sur celle de Steam, annule le choix. */
   const choose = (image: GridImage) =>
@@ -85,8 +119,8 @@
     {#each slots as option (option.id)}
       <button
         aria-pressed={slot.id === option.id}
-        disabled={option.list.empty}
-        title={option.list.empty ? t.none : i18n.t.slotHelp[option.id]}
+        disabled={isEmpty(option)}
+        title={isEmpty(option) ? t.none : i18n.t.slotHelp[option.id]}
         onclick={() => (wanted = option)}
         >{i18n.t.slots[option.id]}{#if chosen[option.id]}<i class="dot" title={t.chosen}
             ><span class="hidden-text">{t.chosen}</span></i
@@ -94,6 +128,9 @@
       >
     {/each}
   </div>
+  <button class="pill" disabled={importing} aria-busy={importing} title={t.importHelp} onclick={pickImage}>
+    <Icon name={importing ? "spinner" : "folder"} />{t.import}
+  </button>
   <div class="view" data-tour="filters">
     <div class="filters"><ImageFilters bind:filters /></div>
     <div class="tabs sizes" role="group" aria-label={t.size}>
@@ -107,6 +144,18 @@
   </div>
 </div>
 
+{#if importError}<p class="import" role="alert">{importError}</p>{/if}
+{#if imported}
+  <div class="import">
+    <span>{t.useAs(`${imported.width} × ${imported.height}`)}</span>
+    <div class="tabs" role="group" aria-label={t.useAs("")}>
+      {#each SLOTS as id (id)}
+        <button aria-pressed={id === slot.id} onclick={() => id !== slot.id && move(imported, id)}>{i18n.t.slots[id]}</button>
+      {/each}
+    </div>
+  </div>
+{/if}
+
 <section
   class="results"
   style:--tile={large ? slot.large : slot.small}
@@ -114,6 +163,14 @@
   aria-busy={list.loading}
   data-tour="results"
 >
+  {#if imported}
+    <div class="tile" style:aspect-ratio={slot.ratio}>
+      <button class="pick" aria-pressed="true" title={t.unchoose} aria-label={t.unchoose} onclick={() => onchoose(slot.id, undefined)}>
+        <Media src={imported.thumb} />
+      </button>
+      <span class="badge pending">{t.chosen}</span>
+    </div>
+  {/if}
   {#if inSteam && listed === undefined}
     <div class="tile" style:aspect-ratio={slot.ratio}>
       <button
@@ -185,6 +242,14 @@
 {/if}
 
 <style>
+  .import {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 10px 32px 4px 8px;
+    font-size: 14px;
+  }
   .slots button {
     position: relative;
   }

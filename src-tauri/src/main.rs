@@ -178,6 +178,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(session::Session::default())
         .manage(links::SavedFolder::default())
+        .manage(library::Imports::default())
         .setup(|app| {
             let app = app.handle().clone();
             // Sans gravité en cas d'échec : le prochain retrait efface aussi ces images.
@@ -202,6 +203,7 @@ fn main() {
             games_with_images,
             list_family,
             family_log_out,
+            library::import_image,
             library::custom_images,
             library::keep_images,
             library::set_keep_images,

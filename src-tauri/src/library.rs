@@ -4,7 +4,7 @@ use crate::{links::SavedFolder, settings::Settings};
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
 use steam_core::{
     accounts,
@@ -15,7 +15,7 @@ use steam_core::{
 };
 use tauri::{
     http::{header::CONTENT_TYPE, Response, StatusCode},
-    AppHandle, Manager,
+    AppHandle, Manager, WebviewWindow,
 };
 use tauri_plugin_dialog::DialogExt;
 
@@ -37,7 +37,34 @@ pub struct Choice {
     url: String,
 }
 
+/// Images choisies sur l'ordinateur depuis l'ouverture de l'app. Leur place est leur numéro.
+#[derive(Default)]
+pub struct Imports(Mutex<Vec<Arc<Artwork>>>);
+
+/// Début de l'adresse d'une image importée, suivi de son numéro.
+const IMPORT: &str = "import:";
+
+impl Imports {
+    fn add(&self, artwork: Artwork) -> usize {
+        let mut images = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        images.push(Arc::new(artwork));
+        images.len() - 1
+    }
+
+    fn get(&self, number: &str) -> Option<Arc<Artwork>> {
+        let images = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        images.get(number.parse::<usize>().ok()?).cloned()
+    }
+}
+
 impl Choice {
+    async fn artwork(&self, app: &AppHandle) -> Result<Arc<Artwork>> {
+        match self.url.strip_prefix(IMPORT) {
+            Some(number) => app.state::<Imports>().get(number).ok_or(Error::UnknownImage),
+            None => self.download().await.map(Arc::new),
+        }
+    }
+
     async fn download(&self) -> Result<Artwork> {
         #[cfg(debug_assertions)]
         if std::env::var_os("STEAM_GRID_IMAGES_URL").is_some() {
@@ -71,18 +98,22 @@ pub fn library(app: &AppHandle) -> Result<SteamLibrary> {
 }
 
 /// Télécharge toutes les images avant d'en utiliser une, pour ne rien faire à moitié.
-async fn download_all(choices: Vec<Choice>) -> Result<Vec<(Slot, Artwork)>> {
+async fn download_all(app: &AppHandle, choices: Vec<Choice>) -> Result<Vec<(Slot, Arc<Artwork>)>> {
     let mut artworks = Vec::new();
     for choice in choices {
-        artworks.push((choice.slot, choice.download().await?));
+        artworks.push((choice.slot, choice.artwork(app).await?));
     }
     Ok(artworks)
 }
 
-/// Répond à une adresse de la forme `/620/hero`.
+/// Répond à une adresse de la forme `/620/hero`, ou `/import/0` pour une image importée.
 pub fn serve(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
     let image = || {
         let (app_id, slot) = path.trim_start_matches('/').split_once('/')?;
+        if app_id == "import" {
+            let artwork = app.state::<Imports>().get(slot)?;
+            return Some((artwork.bytes().to_vec(), artwork.mime()));
+        }
         let slot = match slot {
             "portrait" => Slot::Portrait,
             "landscape" => Slot::Landscape,
@@ -183,7 +214,7 @@ pub fn restart_steam() -> Result<()> {
 #[tauri::command]
 pub async fn apply_images(app: AppHandle, app_id: u32, choices: Vec<Choice>) -> Result<()> {
     let library = library(&app)?;
-    let artworks = download_all(choices).await?;
+    let artworks = download_all(&app, choices).await?;
     let _files = files();
     artworks.iter().try_for_each(|(slot, artwork)| library.apply(app_id, *slot, artwork))
 }
@@ -212,11 +243,41 @@ pub async fn save_images(
     let Some(folder) = pick_folder(&app, language)? else {
         return Ok(None);
     };
-    for (slot, artwork) in download_all(choices).await? {
+    for (slot, artwork) in download_all(&app, choices).await? {
         artwork.save_to(&folder, &game, label(slot, language))?;
     }
     app.state::<SavedFolder>().set(&folder);
     Ok(Some(folder))
+}
+
+/// Demande une image de l'ordinateur et renvoie son numéro. `None` si la personne annule.
+#[tauri::command]
+pub async fn import_image(app: AppHandle, window: WebviewWindow) -> Result<Option<usize>> {
+    let Some(path) = pick_image(&app, &window)? else { return Ok(None) };
+    let artwork = Artwork::open(&path)?;
+    Ok(Some(app.state::<Imports>().add(artwork)))
+}
+
+fn pick_image(app: &AppHandle, window: &WebviewWindow) -> Result<Option<PathBuf>> {
+    #[cfg(debug_assertions)]
+    if let Some(path) = std::env::var_os("STEAM_GRID_IMPORT") {
+        return Ok(Some(path.into()));
+    }
+    let title = match Settings::language(app) {
+        Language::En => "Choose an image",
+        Language::Fr => "Choisir une image",
+    };
+    let mut dialog = app
+        .dialog()
+        .file()
+        // La fenêtre attend la réponse : le jeu affiché ne change pas pendant le choix.
+        .set_parent(window)
+        .set_title(title)
+        .add_filter("PNG, JPEG, WebP", &["png", "apng", "jpg", "jpeg", "webp"]);
+    if let Ok(folder) = app.path().picture_dir() {
+        dialog = dialog.set_directory(folder);
+    }
+    dialog.blocking_pick_file().map(|file| file.into_path().map_err(storage)).transpose()
 }
 
 fn label(slot: Slot, language: Language) -> &'static str {

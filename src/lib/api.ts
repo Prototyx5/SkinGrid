@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { i18n, type Language } from "./i18n/index.svelte";
 
 export interface Game {
@@ -144,4 +144,32 @@ export function errorMessage(error: unknown): string {
   if (kind === "status") return t.serverError(detail);
   if (kind === "storage") return t.storageError(detail);
   return t.errors[kind] ?? t.unknownError(kind);
+}
+
+const IMPORT = "import:";
+export const isImported = (image: GridImage | undefined) => !!image?.url.startsWith(IMPORT);
+/** Adresse affichable de l'image entière. */
+export const fullImage = (image: GridImage) => (isImported(image) ? image.thumb : image.url);
+
+/** Demande une image de l'ordinateur. Renvoie `null` si la personne annule. */
+export async function importImage(): Promise<GridImage | null> {
+  const number = await invoke<number | null>("import_image");
+  if (number === null) return null;
+  const thumb = `${convertFileSrc("", "steam-image")}import/${number}`;
+  const picture = new Image();
+  picture.src = thumb;
+  try {
+    await picture.decode();
+  } catch {
+    throw { kind: "unknown_image", detail: "" } satisfies AppError;
+  }
+  // Les numéros négatifs ne peuvent pas être ceux d'une image de SteamGridDB.
+  return { id: -number - 1, url: `${IMPORT}${number}`, thumb, width: picture.naturalWidth, height: picture.naturalHeight, author: null };
+}
+
+/** Emplacement dont la forme ressemble le plus à celle de l'image. */
+export function closestSlot({ width, height }: GridImage): Slot {
+  const shapes: Record<Slot, number> = { portrait: 2 / 3, landscape: 460 / 215, hero: 1920 / 620 };
+  const distance = (slot: Slot) => Math.abs(Math.log(width / height / shapes[slot]));
+  return SLOTS.reduce((best, slot) => (distance(slot) < distance(best) ? slot : best));
 }
