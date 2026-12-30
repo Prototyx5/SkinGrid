@@ -49,8 +49,8 @@
   }
   a :global(svg) {
     --size: 14px;
-    margin-left: 3px;
+    margin-inline: 3px 0;
     /* Le milieu du dessin tombe au milieu des lettres. */
-    vertical-align: calc(0.31em - var(--size) / 2);
+    vertical-align: calc(0.35em - var(--size) / 2);
   }
 </style>

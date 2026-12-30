@@ -1,41 +1,29 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { errorMessage, saveSetup, type Game, type Setup } from "./api";
+  import { cleanKey, errorMessage, saveSetup, type Game, type Setup } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import KeyField from "./KeyField.svelte";
 
   interface Props {
     setup: Setup;
-    submitLabel: string;
-    submitIcon: "save" | "next";
-    /** Vrai si la personne a changé quelque chose sans l'enregistrer. */
-    dirty?: boolean;
     onsaved: (games: Game[]) => void;
   }
-  let { setup, submitLabel, submitIcon, dirty = $bindable(false), onsaved }: Props = $props();
+  let { setup, onsaved }: Props = $props();
 
   const t = $derived(i18n.t.connection);
-  const first = untrack(() => setup.steam_id ?? setup.accounts[0]?.steam_id ?? "");
-  let profile = $state(first);
+  let profile = $state(untrack(() => setup.steam_id ?? setup.accounts[0]?.steam_id ?? ""));
   let steamKey = $state("");
   let steamgriddbKey = $state("");
   let saving = $state(false);
   let error = $state("");
-
-  $effect(() => {
-    dirty = profile !== first || !!steamKey || !!steamgriddbKey;
-  });
-
-  /** Un copier-coller apporte souvent des espaces ou un retour à la ligne. */
-  const clean = (key: string) => key.replace(/\s+/g, "");
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     saving = true;
     error = "";
     try {
-      onsaved(await saveSetup(profile, clean(steamKey), clean(steamgriddbKey)));
+      onsaved(await saveSetup(profile, cleanKey(steamKey), cleanKey(steamgriddbKey)));
     } catch (e) {
       error = errorMessage(e);
     } finally {
@@ -87,7 +75,7 @@
   {#if error}<p role="alert">{error}</p>{/if}
 
   <button class="pill primary" disabled={saving} aria-busy={saving}>
-    <Icon name={saving ? "spinner" : submitIcon} />{saving ? t.checking : submitLabel}
+    <Icon name={saving ? "spinner" : "next"} />{saving ? t.checking : t.show}
   </button>
   <small>{t.privacy}</small>
 </form>
@@ -112,13 +100,6 @@
   label {
     display: grid;
     gap: 6px;
-  }
-  form :global(input) {
-    width: 100%;
-    padding: 10px 16px;
-    border: 1px solid #3a404c;
-    border-radius: 12px;
-    background: #1a1d24;
   }
   fieldset {
     border: 0;

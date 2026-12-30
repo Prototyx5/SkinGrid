@@ -21,7 +21,7 @@
       <button class="pill" onclick={onback}><Icon name="previous" />{i18n.t.tour.back}</button>
     </div>
     <h1>{t.title}</h1>
-    <ConnectionForm {setup} submitLabel={t.show} submitIcon="next" {onsaved} />
+    <ConnectionForm {setup} {onsaved} />
   </div>
 </main>
 

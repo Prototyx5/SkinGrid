@@ -23,8 +23,6 @@ const key = (appId: number, slot: Slot) => `${appId} ${slot}`;
 /** Images personnalisées présentes dans Steam, quel que soit l'outil qui les a posées. */
 export class Customs {
   #images = $state.raw<ReadonlyMap<string, CustomImage>>(new Map());
-  /** Dossier où Steam range ces images. */
-  folder = $state("");
   error = $state("");
   keep = $state(false);
   keepError = $state("");
@@ -36,13 +34,17 @@ export class Customs {
   removalError = $state("");
   removing = $state(false);
 
-  get count() {
-    return this.#images.size;
+  get images() {
+    return [...this.#images.values()];
+  }
+  /** Nombre de jeux qui ont une image personnalisée. */
+  get games() {
+    return new Set(this.images.map((image) => image.app_id)).size;
   }
 
   /** Ce que la remise à zéro retirerait, et ce qu'elle laisserait. */
   summary = $derived.by(() => {
-    const all = [...this.#images.values()];
+    const all = this.images;
     const images = all.filter((image) => !image.non_steam);
     return {
       total: images.length,
@@ -55,8 +57,7 @@ export class Customs {
 
   async #read() {
     try {
-      const { folder, images } = await customImages();
-      this.folder = folder;
+      const { images } = await customImages();
       this.error = "";
       this.#images = new Map(images.map((image) => [key(image.app_id, image.slot), image]));
     } catch (e) {

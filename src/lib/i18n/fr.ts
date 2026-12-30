@@ -118,7 +118,14 @@ export const fr: typeof en = {
     steamKeyHelp: "À créer sur [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey)",
     gridKey: "Clé SteamGridDB",
     gridKeyHelp: "À créer sur [steamgriddb.com, dans Préférences puis API](https://www.steamgriddb.com/profile/preferences/api). Elle est nécessaire pour choisir des images.",
-    saved: "Déjà enregistrée",
+    saved: "Enregistrée",
+    newKey: "Nouvelle clé",
+    change: "Changer",
+    howTo: "Comment l'obtenir",
+    steamKeyUse: "Elle sert à lire la liste de vos jeux et reste sur cet ordinateur.",
+    gridKeyUse: "Elle sert à chercher les images et reste sur cet ordinateur.",
+    accountDetail: (found, games, family) =>
+      `${found ? "Trouvé sur cet ordinateur. " : ""}${games > 1 ? `${games} jeux` : `${games} jeu`}${family ? `, et ${family} en famille` : ""}.`,
     showKey: "Afficher la clé",
     hideKey: "Masquer la clé",
     checking: "Vérification…",
@@ -129,14 +136,18 @@ export const fr: typeof en = {
 
   preferences: {
     language: "Langue",
-    images: "Images dans Steam",
+    images: "Mes images dans Steam",
     keep: "Se souvenir de mes images",
     keepHelp:
       "L'app garde une copie de vos images personnalisées. Si Steam en perd une, l'app la remet à sa prochaine ouverture.",
-    found: (count, folder) =>
-      `${count > 1 ? `${count} images personnalisées trouvées` : `${count} image personnalisée trouvée`} dans [${folder}](folder:steam)`,
+    found: (count, games) =>
+      `${count > 1 ? `${count} images` : "1 image"} sur ${games > 1 ? `${games} jeux` : "1 jeu"}, dans le [dossier de Steam](folder:steam). Cliquez sur une image pour ouvrir son jeu.`,
+    imageOf: (slot, game) => `${slot} de ${game}`,
+    unknownGame: "Ce jeu n'est pas dans vos listes",
+    noImages: "Aucune image pour l'instant. Celles que vous appliquez à vos jeux apparaîtront ici.",
+    close: "Fermer les réglages",
     tour: "Visite guidée",
-    tourHelp: "Revoir en une minute comment l'app fonctionne.",
+    tourTime: "une minute",
     startTour: "Lancer la visite",
     connection: "Compte et clés",
     unsaved: "Vos changements ne sont pas enregistrés.",
@@ -167,7 +178,7 @@ export const fr: typeof en = {
 
   reset: {
     open: "Retirer toutes mes images",
-    nothing: "Aucune image personnalisée à retirer.",
+    onlyNonSteam: "Ces jeux ont été ajoutés à la main dans Steam : ils n'ont pas d'image d'origine à reprendre.",
     title: (count) => (count > 1 ? `Retirer ${count} images de Steam ?` : "Retirer 1 image de Steam ?"),
     explain: (games) =>
       `${games > 1 ? `${games} jeux reprendront leurs images` : "1 jeu reprendra ses images"} d'origine. Voici ce qui sera retiré :`,
@@ -256,7 +267,7 @@ export const fr: typeof en = {
     later: "Plus tard",
     check: "Chercher une mise à jour",
     checking: "Recherche…",
-    latest: "Vous avez la dernière version.",
+    upToDate: "à jour",
     help: "Téléchargez le nouveau SkinGrid.exe et utilisez-le à la place de l'ancien. Vos réglages et vos clés sont conservés.",
   },
 

@@ -119,7 +119,14 @@ export const en = {
     steamKeyHelp: "Create one at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey)",
     gridKey: "SteamGridDB key",
     gridKeyHelp: "Create one on [steamgriddb.com, under Preferences, then API](https://www.steamgriddb.com/profile/preferences/api). You need it to choose images.",
-    saved: "Already saved",
+    saved: "Saved",
+    newKey: "New key",
+    change: "Change",
+    howTo: "How to get it",
+    steamKeyUse: "It is used to read your list of games, and stays on this computer.",
+    gridKeyUse: "It is used to find images, and stays on this computer.",
+    accountDetail: (found: boolean, games: number, family?: number) =>
+      `${found ? "Found on this computer. " : ""}${games === 1 ? "1 game" : `${games} games`}${family ? `, and ${family} from your family` : ""}.`,
     showKey: "Show the key",
     hideKey: "Hide the key",
     checking: "Checking…",
@@ -130,14 +137,18 @@ export const en = {
 
   preferences: {
     language: "Language",
-    images: "Images in Steam",
+    images: "My images in Steam",
     keep: "Remember my images",
     keepHelp:
       "The app keeps a copy of your custom images. If Steam loses one, the app puts it back the next time you open it.",
-    found: (count: number, folder: string) =>
-      `${count === 1 ? "1 custom image" : `${count} custom images`} found in [${folder}](folder:steam)`,
+    found: (count: number, games: number) =>
+      `${count === 1 ? "1 image" : `${count} images`} on ${games === 1 ? "1 game" : `${games} games`}, in the [Steam folder](folder:steam). Click an image to open its game.`,
+    imageOf: (slot: string, game: string) => `${slot} of ${game}`,
+    unknownGame: "This game isn't in your lists",
+    noImages: "No images yet. The ones you apply to your games will show up here.",
+    close: "Close settings",
     tour: "Guided tour",
-    tourHelp: "See again how the app works, in one minute.",
+    tourTime: "one minute",
     startTour: "Start the tour",
     connection: "Account and keys",
     unsaved: "Your changes aren't saved.",
@@ -167,7 +178,7 @@ export const en = {
 
   reset: {
     open: "Remove all my images",
-    nothing: "No custom images to remove.",
+    onlyNonSteam: "These games were added to Steam by hand and have no original image, so there is nothing to go back to.",
     title: (count: number) => `Remove ${count === 1 ? "1 image" : `${count} images`} from Steam?`,
     explain: (games: number) =>
       `${games === 1 ? "1 game goes back to its" : `${games} games go back to their`} original images. This will be removed:`,
@@ -253,7 +264,7 @@ export const en = {
     later: "Later",
     check: "Check for updates",
     checking: "Checking…",
-    latest: "You have the latest version.",
+    upToDate: "up to date",
     help: "Download the new SkinGrid.exe and use it instead of the old one. Your settings and keys are kept.",
   },
 

@@ -1,0 +1,177 @@
+<script lang="ts">
+  import { errorMessage, type Game, type Slot } from "./api";
+  import type { Customs } from "./customs.svelte";
+  import { i18n } from "./i18n/index.svelte";
+  import Icon from "./Icon.svelte";
+  import LinkedText from "./LinkedText.svelte";
+  import Media from "./Media.svelte";
+  import ResetImages from "./ResetImages.svelte";
+  import RestartSteam from "./RestartSteam.svelte";
+  import Switch from "./Switch.svelte";
+
+  interface Props {
+    customs: Customs;
+    /** Jeux que l'app sait ouvrir. */
+    games: Map<number, Game>;
+    onopen: (game: Game, slot: Slot) => void;
+  }
+  let { customs, games, onopen }: Props = $props();
+
+  const t = $derived(i18n.t.preferences);
+  const ratios: Record<Slot, string> = { portrait: "2 / 3", landscape: "460 / 215", hero: "1920 / 620" };
+  let saving = $state(false);
+  let error = $state("");
+  let resetting = $state(false);
+
+  /** Les images d'un même jeu se suivent, et les jeux que l'app ne connaît pas viennent en dernier. */
+  const images = $derived(
+    customs.images
+      .map(({ app_id, slot }) => ({ app_id, slot, game: games.get(app_id), url: customs.url(app_id, slot)! }))
+      .sort((a, b) =>
+        a.game && b.game ? a.game.name.localeCompare(b.game.name) : Number(!a.game) - Number(!b.game) || a.app_id - b.app_id,
+      ),
+  );
+
+  async function setKeep(keep: boolean) {
+    saving = true;
+    error = "";
+    try {
+      await customs.setKeep(keep);
+    } catch (e) {
+      error = errorMessage(e);
+    } finally {
+      saving = false;
+    }
+  }
+</script>
+
+<section aria-label={t.images}>
+  <h3><Icon name="image" />{t.images}</h3>
+  {#if customs.error}
+    <p role="alert">{customs.error}</p>
+  {:else if images.length}
+    <p class="muted"><LinkedText text={t.found(images.length, customs.games)} /></p>
+  {/if}
+
+  <div class="mosaic">
+    {#each images as { app_id, slot, game, url } (`${app_id} ${slot}`)}
+      {#if game}
+        <button
+          style:aspect-ratio={ratios[slot]}
+          aria-label={t.imageOf(i18n.t.slots[slot], game.name)}
+          title={t.imageOf(i18n.t.slots[slot], game.name)}
+          onclick={() => onopen(game, slot)}
+        >
+          <Media src={url} />
+        </button>
+      {:else}
+        <span style:aspect-ratio={ratios[slot]} title={t.unknownGame}><Media src={url} alt={t.unknownGame} /></span>
+      {/if}
+    {:else}
+      {#if !customs.error}<p class="muted">{t.noImages}</p>{/if}
+    {/each}
+  </div>
+
+  {#if error}<p role="alert">{error}</p>{/if}
+  {#if customs.removalError}<p role="alert">{customs.removalError}</p>{/if}
+  <div role="status" class="removal">
+    {#if customs.removal}
+      <p class="muted">{i18n.t.removal.message(customs.removal)}</p>
+      {#if customs.removal.removed}
+        <button class="pill" disabled={customs.removing} onclick={customs.undoRemoval}>
+          <Icon name="undo" />{i18n.t.removal.undo}
+        </button>
+      {/if}
+    {:else if images.length && !customs.summary.total}
+      <p class="muted">{i18n.t.reset.onlyNonSteam}</p>
+    {/if}
+  </div>
+
+  <div class="foot">
+    <div class="keep">
+      <Switch bind:checked={() => customs.keep, setKeep} disabled={saving} label={t.keep} />
+      <small>{t.keepHelp}</small>
+    </div>
+    {#if !customs.error}
+      <div class="row">
+        <RestartSteam />
+        <button class="pill danger" disabled={!customs.summary.total || customs.removing} onclick={() => (resetting = true)}>
+          <Icon name="trash" />{i18n.t.reset.open}
+        </button>
+      </div>
+    {/if}
+  </div>
+</section>
+{#if resetting}<ResetImages {customs} onclose={() => (resetting = false)} />{/if}
+
+<style>
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .muted {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .mosaic {
+    /* Sa hauteur vient de la carte, pas du nombre d'images : au-delà, elle défile. */
+    contain: size;
+    flex: 1;
+    min-height: 128px;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 12px;
+    /* Laisse la place au contour de l'image choisie au clavier. */
+    margin: -6px;
+    padding: 6px;
+    overflow-y: auto;
+  }
+  .mosaic > :is(button, span) {
+    flex: none;
+    max-width: 100%;
+    height: 116px;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #21252d;
+  }
+  .mosaic > button:hover {
+    box-shadow: 0 0 0 2px #fff;
+  }
+  .mosaic :global(:is(img, video)) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .removal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .removal:empty {
+    display: none;
+  }
+  .removal p {
+    flex: 1 1 260px;
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+  }
+  .keep {
+    flex: 1 1 280px;
+  }
+  .keep small {
+    display: block;
+  }
+  .row {
+    align-items: center;
+  }
+</style>

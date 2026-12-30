@@ -127,6 +127,9 @@ export const restoreImages = (appId: number) => invoke<void>("restore_images", {
 export const saveImages = (game: string, choices: Choice[]) =>
   invoke<string | null>("save_images", { game, choices });
 
+/** Un copier-coller apporte souvent des espaces ou un retour à la ligne. */
+export const cleanKey = (key: string) => key.replace(/\s+/g, "");
+/** Un champ vide garde la clé déjà enregistrée. */
 export const saveSetup = (profile: string, steamKey: string, steamgriddbKey: string) =>
   invoke<Game[]>("save_setup", { profile, steamKey, steamgriddbKey });
 

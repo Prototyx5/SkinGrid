@@ -46,7 +46,7 @@
     error: string;
     onrefresh: () => void;
     /** Le compte ou les clés ont changé dans les réglages. */
-    onsaved: (games: Game[]) => void;
+    onsaved: (games: Game[], newAccount: boolean) => void;
   }
   interface Notice {
     text: string;
@@ -63,6 +63,8 @@
   let picked = $state.raw<Game>();
   /** Change à chaque clic sur un jeu, même déjà affiché : ses images repartent du premier onglet. */
   let visit = $state(0);
+  /** Type d'image à montrer d'abord. Sans choix, le premier qui a des images. */
+  let slot = $state<Slot>();
   let wide = $state(readFlag("wide_library", true));
 
   const LIBRARY_MIN = 340;
@@ -145,8 +147,9 @@
     if (value === "family" && !family.games) family.load();
   }
 
-  function select(game: Game) {
+  function select(game: Game, wanted?: Slot) {
     picked = game;
+    slot = wanted;
     visit++;
     notice = undefined;
     done = false;
@@ -465,6 +468,7 @@
       {#key `${selected.app_id} ${visit}`}
         <Gallery
           game={selected}
+          start={slot}
           bind:filters
           {chosen}
           current={(slot) => customs.url(selected.app_id, slot)}
@@ -528,7 +532,22 @@
 {/snippet}
 
 {#if settings}
-  <Settings {customs} {onsaved} ontour={() => (tour = "start")} onclose={() => (settings = false)} />
+  <Settings
+    {customs}
+    {games}
+    familyGames={family.games && familyGames}
+    onsaved={(result, newAccount) => {
+      onsaved(result, newAccount);
+      // Une nouvelle clé peut débloquer la liste d'images affichée derrière.
+      visit++;
+    }}
+    onopen={(game, slot) => {
+      show(owned.has(game.app_id) ? "mine" : "family");
+      select(game, slot);
+    }}
+    ontour={() => (tour = "start")}
+    onclose={() => (settings = false)}
+  />
 {/if}
 {#if tour}
   <Tour offer={tour === "offer"} onclose={endTour} />

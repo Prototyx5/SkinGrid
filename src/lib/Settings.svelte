@@ -1,32 +1,36 @@
 <script lang="ts">
   import { getVersion } from "@tauri-apps/api/app";
-  import { onMount, type ComponentProps } from "svelte";
-  import { errorMessage, getSetup, openLink, setLanguage, type Game } from "./api";
-  import ConnectionForm from "./ConnectionForm.svelte";
+  import { onMount } from "svelte";
+  import AccountCard from "./AccountCard.svelte";
+  import { errorMessage, getSetup, openLink, setLanguage, type Game, type Setup, type Slot } from "./api";
+  import Brand from "./Brand.svelte";
   import type { Customs } from "./customs.svelte";
   import { i18n, languages, type Language } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
-  import LinkedText from "./LinkedText.svelte";
-  import RestartSteam from "./RestartSteam.svelte";
-  import ResetImages from "./ResetImages.svelte";
-  import Switch from "./Switch.svelte";
+  import ImagesCard from "./ImagesCard.svelte";
+  import KeyCard from "./KeyCard.svelte";
   import { updates } from "./updates.svelte";
 
   interface Props {
     customs: Customs;
-    onsaved: (games: Game[]) => void;
+    games: Game[];
+    /** Absent tant que la famille n'est pas connectée. */
+    familyGames?: Game[];
+    onsaved: (games: Game[], newAccount: boolean) => void;
+    onopen: (game: Game, slot: Slot) => void;
     ontour: () => void;
     onclose: () => void;
   }
-  let { customs, onsaved, ontour, onclose }: Props = $props();
+  let { customs, games, familyGames, onsaved, onopen, ontour, onclose }: Props = $props();
 
   const t = $derived(i18n.t.preferences);
+  const known = $derived(new Map([...(familyGames ?? []), ...games].map((game) => [game.app_id, game])));
   let dialog: HTMLDialogElement;
+  let setup = $state.raw<Setup>();
   let error = $state("");
-  let saving = $state(false);
-  let resetting = $state(false);
-  /** Une clé ou un compte a été saisi sans être enregistré. */
-  let dirty = $state(false);
+  /** Cartes où une saisie n'est pas enregistrée. */
+  let drafts = $state({ account: false, steam: false, grid: false });
+  const dirty = $derived(Object.values(drafts).some(Boolean));
   /** Ce que la personne allait faire en quittant les réglages, en attente de sa réponse. */
   let leaving = $state<() => void>();
 
@@ -48,13 +52,10 @@
 
   async function attempt(action: () => Promise<void>) {
     error = "";
-    saving = true;
     try {
       await action();
     } catch (e) {
       error = errorMessage(e);
-    } finally {
-      saving = false;
     }
   }
 
@@ -64,16 +65,24 @@
       i18n.language = language;
     });
 
-  onMount(() => dialog.showModal());
-</script>
+  async function saved(result: Game[]) {
+    const before = setup?.steam_id;
+    setup = await getSetup();
+    leaving = undefined;
+    onsaved(result, setup.steam_id !== before);
+  }
 
-{#snippet title(icon: ComponentProps<typeof Icon>["name"], text: string)}
-  <h3><Icon name={icon} />{text}</h3>
-{/snippet}
+  onMount(() => {
+    dialog.showModal();
+    attempt(async () => {
+      setup = await getSetup();
+    });
+  });
+</script>
 
 <dialog bind:this={dialog} {onclose} oncancel={cancel} aria-labelledby="settings-title">
   <header>
-    <h2 id="settings-title">{i18n.t.settings}</h2>
+    <Brand />
     {#if leaving}
       <div class="leaving" role="alert">
         <span>{t.unsaved}</span>
@@ -81,99 +90,61 @@
         <button class="pill danger" onclick={() => leave(leaving)}><Icon name="trash" />{t.discard}</button>
       </div>
     {:else}
-      <button class="pill" onclick={() => leave()}><Icon name="close" />{i18n.t.close}</button>
+      <button class="pill" onclick={() => leave()}><Icon name="close" />{t.close}</button>
     {/if}
   </header>
+  <h2 id="settings-title">{i18n.t.settings}</h2>
+  {#if error}<p role="alert" class="error">{error}</p>{/if}
 
   <div class="cards">
-    {#if error}<p role="alert" class="error">{error}</p>{/if}
+    {#if setup}
+      <AccountCard {setup} games={games.length} family={familyGames?.length} bind:dirty={drafts.account} onsaved={saved} />
+      <KeyCard kind="steam" {setup} bind:dirty={drafts.steam} onsaved={saved} />
+      <KeyCard kind="grid" {setup} bind:dirty={drafts.grid} onsaved={saved} />
+    {/if}
 
-    <section class="connection">
-      {@render title("key", t.connection)}
-      {#await getSetup() then setup}
-        <ConnectionForm {setup} submitLabel={i18n.t.connection.save} submitIcon="save" bind:dirty {onsaved} />
-      {:catch e}
-        <p role="alert">{errorMessage(e)}</p>
-      {/await}
-    </section>
+    <ImagesCard {customs} games={known} onopen={(game, slot) => leave(() => onopen(game, slot))} />
 
-    <section class="images">
-      {@render title("image", t.images)}
-      <Switch
-        bind:checked={() => customs.keep, (keep) => attempt(() => customs.setKeep(keep))}
-        disabled={saving}
-        label={t.keep}
-      />
-      <small>{t.keepHelp}</small>
-      <hr />
-      <small class="folder">
-        {#if customs.error}{customs.error}{:else}<LinkedText text={t.found(customs.count, customs.folder)} />{/if}
-      </small>
-      {#if !customs.error}
-        <button
-          class="pill danger"
-          disabled={!customs.summary.total || customs.removing}
-          onclick={() => (resetting = true)}><Icon name="trash" />{i18n.t.reset.open}</button
-        >
-        {#if customs.removalError}<p role="alert">{customs.removalError}</p>{/if}
-        <div role="status" class="removal">
-          {#if customs.removal}
-            <small>{i18n.t.removal.message(customs.removal)}</small>
-            {#if customs.removal.removed}
-              <button class="pill" disabled={customs.removing} onclick={customs.undoRemoval}>
-                <Icon name="undo" />{i18n.t.removal.undo}
-              </button>
-            {/if}
-          {:else if !customs.summary.total}
-            <small>{i18n.t.reset.nothing}</small>
-          {/if}
+    <section class="other">
+      <div>
+        <h3><Icon name="language" />{t.language}</h3>
+        <div class="tabs" role="group" aria-label={t.language}>
+          {#each languages as { id, name } (id)}
+            <button lang={id} aria-pressed={i18n.language === id} onclick={() => choose(id)}>{name}</button>
+          {/each}
         </div>
-        <div class="removal"><RestartSteam /></div>
-      {/if}
-    </section>
-
-    <section>
-      {@render title("language", t.language)}
-      <div class="tabs" role="group" aria-label={t.language}>
-        {#each languages as { id, name } (id)}
-          <button lang={id} aria-pressed={i18n.language === id} onclick={() => choose(id)}>{name}</button>
-        {/each}
       </div>
-    </section>
 
-    <section>
-      {@render title("play", t.tour)}
-      <small>{t.tourHelp}</small>
-      <button class="pill" onclick={() => leave(ontour)}><Icon name="play" />{t.startTour}</button>
-    </section>
+      <div>
+        <h3><Icon name="play" />{t.tour}<small>{t.tourTime}</small></h3>
+        <button class="pill" onclick={() => leave(ontour)}><Icon name="next" />{t.startTour}</button>
+      </div>
 
-    <section>
-      {@render title("info", i18n.t.update.title)}
-      {#if updates.available}
-        <p>{i18n.t.update.available(updates.available.version)}</p>
-        <small>{i18n.t.update.help}</small>
-        <button class="pill primary" onclick={() => attempt(() => openLink(updates.available!.url))}>
-          <Icon name="external" />{i18n.t.update.download}
-        </button>
-      {:else}
-        {#if updates.error}
-          <p role="alert">{updates.error}</p>
-        {:else}
+      <div>
+        <h3>
+          <Icon name="info" />{i18n.t.update.title}
           <small role="status">
-            {#await getVersion() then version}{i18n.t.version(version)}.{/await}
-            {#if updates.checked}{i18n.t.update.latest}{/if}
+            {#await getVersion() then version}{version}{/await}{#if updates.checked && !updates.available && !updates.error}, {i18n.t.update.upToDate}{/if}
           </small>
+        </h3>
+        {#if updates.available}
+          <p>{i18n.t.update.available(updates.available.version)}</p>
+          <small>{i18n.t.update.help}</small>
+          <button class="pill primary" onclick={() => attempt(() => openLink(updates.available!.url))}>
+            <Icon name="external" />{i18n.t.update.download}
+          </button>
+        {:else}
+          {#if updates.error}<p role="alert">{updates.error}</p>{/if}
+          <button class="pill" disabled={updates.checking} aria-busy={updates.checking} onclick={() => updates.check()}>
+            <Icon name={updates.checking ? "spinner" : "refresh"} />{updates.checking
+              ? i18n.t.update.checking
+              : i18n.t.update.check}
+          </button>
         {/if}
-        <button class="pill" disabled={updates.checking} aria-busy={updates.checking} onclick={() => updates.check()}>
-          <Icon name={updates.checking ? "spinner" : "refresh"} />{updates.checking
-            ? i18n.t.update.checking
-            : i18n.t.update.check}
-        </button>
-      {/if}
+      </div>
     </section>
   </div>
 </dialog>
-{#if resetting}<ResetImages {customs} onclose={() => (resetting = false)} />{/if}
 
 <style>
   /* Les réglages prennent toute la fenêtre, comme le reste de l'app. */
@@ -188,11 +159,16 @@
     background: var(--bg);
     color: var(--text);
   }
+  dialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
   header {
     position: sticky;
     top: 0;
     z-index: 1;
     display: flex;
+    flex: none;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
@@ -209,66 +185,89 @@
     font-size: 14px;
   }
   h2 {
+    padding: 4px 32px 16px;
     font-size: 32px;
     letter-spacing: -0.02em;
   }
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 20px;
-    padding: 12px 32px 32px;
+  .error {
+    padding: 0 32px 16px;
   }
-  section {
-    grid-column: span 2;
+  .cards {
+    flex: 1 0 auto;
     display: grid;
-    align-content: start;
-    justify-items: start;
-    gap: 12px;
-    padding: 24px 28px 28px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto minmax(400px, 1fr);
+    gap: 20px;
+    padding: 0 32px 32px;
+  }
+  .cards > :global(section) {
+    min-width: 0;
+    padding: 24px 28px;
+    border: 1px solid #262b35;
     border-radius: 20px;
     background: #12151b;
   }
-  .connection {
-    grid-column: span 4;
-  }
-  .error {
-    grid-column: 1 / -1;
-  }
-  @media (max-width: 1180px) {
-    .connection,
-    .images {
-      grid-column: span 3;
-    }
-  }
-  h3 {
+  .cards :global(h3) {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 0 0 4px;
     font-size: 18px;
   }
-  h3 :global(svg) {
+  .cards :global(h3 svg) {
     /* Les lettres du titre sont un demi-pixel au-dessus du milieu de leur ligne. */
     translate: 0 -0.5px;
   }
-  section > :global(form) {
-    justify-self: stretch;
+  .cards > :global(section:nth-last-child(2)) {
+    grid-column: span 2;
   }
-  hr {
-    width: 100%;
-    margin: 6px 0;
-    border: 0;
+  .cards .other {
+    display: flex;
+    flex-direction: column;
+    padding-block: 4px;
+  }
+  .other > div {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 12px;
+    padding-block: 16px;
+    /* Un tiers de hauteur tombe rarement sur un pixel entier : son propre calque le ramène dessus. */
+    will-change: transform;
+  }
+  .other > div + div {
     border-top: 1px solid #262b35;
   }
-  .removal {
-    display: grid;
-    justify-items: start;
-    gap: 8px;
+  .other h3 {
+    font-size: 16px;
   }
-  .removal:empty {
-    display: none;
+  .other h3 small {
+    font-weight: 400;
   }
-  .folder {
-    overflow-wrap: anywhere;
+  .other p {
+    font-size: 14px;
+  }
+  /* Fenêtre étroite : les images prennent toute la largeur, le reste passe dessous sur une ligne. */
+  @media (max-width: 1180px) {
+    .cards {
+      grid-template-rows: auto minmax(400px, 1fr) auto;
+    }
+    .cards > :global(section) {
+      padding-inline: 20px;
+    }
+    .cards > :global(section:nth-last-child(-n + 2)) {
+      grid-column: 1 / -1;
+    }
+    .cards .other {
+      flex-direction: row;
+      gap: 20px;
+    }
+    .other > div {
+      justify-content: flex-start;
+    }
+    .other > div + div {
+      border-top: 0;
+    }
   }
 </style>

@@ -49,6 +49,12 @@
     list.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "center", inline: "center" });
   }
 
+  /** Un jeu ouvert depuis les réglages peut être loin dans la liste. */
+  let shelf = $state<HTMLElement>();
+  $effect(() => {
+    if (selected) shelf?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+
   /** La molette fait défiler la petite liste, qui est horizontale. */
   function wheel(event: WheelEvent & { currentTarget: HTMLElement }) {
     if (event.deltaX === 0 && !event.shiftKey) event.currentTarget.scrollLeft += event.deltaY;
@@ -72,7 +78,7 @@
       </div>
     </div>
     <div class="controls">{@render controls()}</div>
-    <div class="covers" {@attach showSelected}>
+    <div class="covers" bind:this={shelf} {@attach showSelected}>
       {#each games as game (game.app_id)}
         <button
           class="game"
@@ -95,7 +101,7 @@
       <Icon name="expand" />{t.expand}
       {#if filtered}<small>{t.filtered}</small>{/if}
     </button>
-    <div class="thumbs" {@attach showSelected} onwheel={wheel}>
+    <div class="thumbs" bind:this={shelf} {@attach showSelected} onwheel={wheel}>
       {#each games as game (game.app_id)}
         <button
           class="thumb"

@@ -12,6 +12,8 @@
 
   interface Props {
     game: Game;
+    /** Onglet à ouvrir d'abord. */
+    start?: Slot;
     filters: Filters;
     /** Image choisie pour chaque emplacement de ce jeu. */
     chosen: Partial<Record<Slot, GridImage>>;
@@ -25,7 +27,7 @@
     onchoose: (slot: Slot, image: GridImage | undefined) => void;
     onsettings: () => void;
   }
-  let { game, filters = $bindable(), chosen, current, applied, removing, onremove, onchoose, onsettings }: Props = $props();
+  let { game, start, filters = $bindable(), chosen, current, applied, removing, onremove, onchoose, onsettings }: Props = $props();
 
   const t = $derived(i18n.t.images);
   const shapes = {
@@ -49,7 +51,7 @@
 
   let zoomed = $state<number>();
   /** Onglet demandé par la personne. Il cède la place s'il est vide. */
-  let wanted = $state<(typeof slots)[number]>();
+  let wanted = $state(untrack(() => slots.find(({ id }) => id === start)));
   const slot = $derived(
     wanted && !wanted.list.empty ? wanted : (slots.find(({ list }) => !list.empty) ?? slots[0]),
   );

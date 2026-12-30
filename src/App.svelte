@@ -10,7 +10,7 @@
 
   let setup = $state<Setup>();
   let games = $state.raw<Game[]>();
-  /** Change quand le compte ou les clés changent : la vitrine repart alors de zéro. */
+  /** Change quand le compte change : la vitrine repart alors de zéro. */
   let connection = $state(0);
   let asking = $state<"language" | "connection">();
   let loading = $state(true);
@@ -59,11 +59,11 @@
     }
   }
 
-  function saved(result: Game[]) {
+  function saved(result: Game[], newAccount = true) {
     games = result;
     error = "";
     asking = undefined;
-    connection++;
+    if (newAccount) connection++;
   }
 
   onMount(start);
