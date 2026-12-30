@@ -96,26 +96,26 @@
   form {
     container-type: inline-size;
     display: grid;
-    gap: 1.1rem;
+    gap: 16px;
   }
   .keys {
     display: grid;
     align-items: start;
-    gap: 1.1rem;
+    gap: 16px;
   }
   @container (min-width: 34rem) {
     .keys {
       grid-template-columns: 1fr 1fr;
-      gap: 1.5rem;
+      gap: 24px;
     }
   }
   label {
     display: grid;
-    gap: 0.35rem;
+    gap: 6px;
   }
   form :global(input) {
     width: 100%;
-    padding: 0.65rem 1rem;
+    padding: 10px 16px;
     border: 1px solid #3a404c;
     border-radius: 12px;
     background: #1a1d24;
@@ -127,7 +127,7 @@
   }
   legend {
     padding: 0;
-    margin-bottom: 0.4rem;
+    margin-bottom: 6px;
   }
   .primary {
     justify-self: start;

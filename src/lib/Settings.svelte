@@ -247,6 +247,10 @@
     margin: 0 0 4px;
     font-size: 18px;
   }
+  h3 :global(svg) {
+    /* Les lettres du titre sont un demi-pixel au-dessus du milieu de leur ligne. */
+    translate: 0 -0.5px;
+  }
   section > :global(form) {
     justify-self: stretch;
   }

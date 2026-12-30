@@ -68,7 +68,7 @@
 <style>
   .field {
     display: grid;
-    gap: 0.35rem;
+    gap: 6px;
   }
   .head {
     display: flex;
@@ -80,12 +80,12 @@
     display: grid;
   }
   .input input {
-    padding-right: 3rem;
+    padding-right: 46px;
   }
   .input button {
     position: absolute;
     inset: 0 0 0 auto;
-    width: 3rem;
+    width: 46px;
     display: grid;
     place-items: center;
     border-radius: 12px;

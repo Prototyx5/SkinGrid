@@ -28,7 +28,7 @@
 <style>
   .center > div {
     display: grid;
-    gap: 1.1rem;
+    gap: 16px;
     width: min(30rem, calc(100vw - 4rem));
   }
   .top {

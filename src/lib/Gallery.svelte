@@ -295,8 +295,7 @@
     font-weight: 600;
   }
   .badge :global(svg) {
-    width: 14px;
-    height: 14px;
+    --size: 14px;
     stroke-width: 3;
   }
   .badge.pending {

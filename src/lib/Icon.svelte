@@ -36,14 +36,42 @@
     warning: "M12 4L2.5 20h19zM12 10v5M12 17.5v.1",
     spinner: "M12 3a9 9 0 1 0 9 9",
   };
-  let { name }: { name: keyof typeof paths } = $props();
+  type Name = keyof typeof paths;
+  let { name }: { name: Name } = $props();
+
+  /**
+   * Décalage qui centre le dessin à l'œil, dans la grille de 24. Le milieu géométrique d'une coche,
+   * d'un triangle ou d'une flèche posée sur un trait n'est pas l'endroit où l'œil voit son centre.
+   */
+  const shifts: Partial<Record<Name, [x: number, y: number]>> = {
+    apply: [0, -0.3],
+    check: [0, -0.5],
+    download: [0, -0.5],
+    folder: [0, -0.6],
+    next: [-0.3, 0],
+    previous: [0.3, 0],
+    signOut: [1, 0],
+    undo: [0, -0.5],
+    user: [0, -0.5],
+    warning: [0, -0.8],
+  };
+  /** Largeur du dessin dans la grille de 24, quand il est nettement plus étroit que les autres. */
+  const widths: Partial<Record<Name, number>> = {
+    check: 16,
+    close: 14,
+    down: 14,
+    next: 10,
+    pause: 10,
+    play: 16,
+    previous: 10,
+  };
+  const [x, y] = $derived(shifts[name] ?? [0, 0]);
 </script>
 
 <svg
   class={{ spin: name === "spinner" }}
-  width="18"
-  height="18"
-  viewBox="0 0 24 24"
+  style:--drawing={widths[name] ?? 18}
+  viewBox="{-x} {-y} 24 24"
   fill="none"
   stroke="currentColor"
   stroke-width="1.8"
@@ -56,7 +84,12 @@
 
 <style>
   svg {
+    --size: 18px;
     flex: none;
+    width: var(--size);
+    height: var(--size);
+    /* Les marges et l'écart avec le texte se comptent depuis le dessin, pas depuis son cadre vide. */
+    margin-inline: round((var(--drawing) / 24 - 1) / 2 * var(--size), 1px);
   }
   .spin {
     animation: spin 0.8s linear infinite;

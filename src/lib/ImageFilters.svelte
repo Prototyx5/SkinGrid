@@ -49,6 +49,6 @@
     background: #3a4d78;
   }
   .active :global(svg) {
-    width: 15px;
+    --size: 16px;
   }
 </style>

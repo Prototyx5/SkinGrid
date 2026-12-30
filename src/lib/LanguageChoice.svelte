@@ -26,7 +26,7 @@
     letter-spacing: -0.02em;
   }
   p {
-    margin-bottom: 0.6rem;
+    margin-bottom: 8px;
     color: var(--muted);
   }
 </style>

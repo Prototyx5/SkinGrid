@@ -100,8 +100,9 @@
 
 <style>
   dialog {
-    width: min(35rem, calc(100vw - 2rem));
-    max-height: calc(100vh - 2rem);
+    /* Le dessin y tient à sa taille d'origine, 480 × 244. */
+    width: min(530px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
     padding: 0;
     border: 1px solid #3a404c;
     border-radius: 20px;
@@ -154,7 +155,7 @@
   }
   /* Même hauteur à chaque étape : les boutons ne bougent pas sous la souris. */
   .step {
-    min-height: 8.6rem;
+    min-height: 130px;
   }
   p {
     font-size: 14px;
