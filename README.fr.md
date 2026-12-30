@@ -26,7 +26,7 @@
     <td width="50%" valign="top">
       <img src="docs/readme/fr/choose.webp" alt="Trois jaquettes pour le même jeu, dont une choisie.">
       <br><b>Choisir sur SteamGridDB</b><br>
-      Jaquettes, jaquettes larges et bannières, fixes ou animées. Les images NSFW ont leur propre filtre. Vous pouvez aussi importer une image de votre ordinateur.
+      Jaquettes, jaquettes larges et bannières, fixes ou animées. Les images NSFW ont leur propre filtre. Vous pouvez aussi importer une image de votre ordinateur et la rogner.
     </td>
     <td width="50%" valign="top">
       <img src="docs/readme/fr/apply.webp" alt="Un jeu dont les images sont appliquées dans Steam.">

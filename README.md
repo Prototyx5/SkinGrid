@@ -26,7 +26,7 @@
     <td width="50%" valign="top">
       <img src="docs/readme/en/choose.webp" alt="Three covers for the same game, one of them chosen.">
       <br><b>Choose from SteamGridDB</b><br>
-      Covers, wide covers and banners, still or animated. NSFW images have their own filter. You can also import an image from your computer.
+      Covers, wide covers and banners, still or animated. NSFW images have their own filter. You can also import an image from your computer and crop it.
     </td>
     <td width="50%" valign="top">
       <img src="docs/readme/en/apply.webp" alt="A game whose images are applied in Steam.">
