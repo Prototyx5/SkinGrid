@@ -48,8 +48,8 @@
 >
   {#snippet value()}<span class="saved"><Icon name="check" />{t.saved}</span>{/snippet}
   {#snippet actions()}
-    <button class="pill quiet" aria-haspopup="dialog" onclick={() => (guide = true)}>
-      <Icon name="play" />{t.howTo}
+    <button class="pill quiet how" aria-haspopup="dialog" title={t.howTo} onclick={() => (guide = true)}>
+      <span class="long"><Icon name="play" />{t.howTo}</span><span class="short" aria-hidden="true">?</span>
     </button>
   {/snippet}
   {#snippet fields()}
@@ -66,6 +66,32 @@
 {#if guide}<KeyGuide {kind} onclose={closeGuide} />{/if}
 
 <style>
+  .long {
+    display: inherit;
+    align-items: inherit;
+    gap: inherit;
+  }
+  .short {
+    display: none;
+  }
+  /* Cartes étroites : le bouton devient le « ? » des champs de clé, et reste sur la ligne de « Changer ». */
+  @media (max-width: 1240px) {
+    .how.how {
+      width: 44px;
+      padding: 0;
+      border-color: rgb(255 255 255 / 0.45);
+    }
+    .long {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .short {
+      display: inline;
+    }
+  }
   .saved {
     display: flex;
     align-items: center;

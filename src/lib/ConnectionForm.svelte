@@ -4,6 +4,7 @@
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import KeyField from "./KeyField.svelte";
+  import LinkedText from "./LinkedText.svelte";
 
   interface Props {
     setup: Setup;
@@ -33,73 +34,80 @@
 </script>
 
 <form onsubmit={submit}>
-  {#if setup.accounts.length}
-    <fieldset>
-      <legend>{t.accounts}</legend>
-      <div class="row">
-        {#each setup.accounts as account (account.steam_id)}
-          <button
-            class="pill"
-            type="button"
-            aria-pressed={profile === account.steam_id}
-            onclick={() => (profile = account.steam_id)}>{account.name}</button
-          >
-        {/each}
-      </div>
-    </fieldset>
-  {/if}
-
-  <label>
-    {t.account}
-    <input bind:value={profile} required spellcheck="false" placeholder={t.accountHint} />
-  </label>
-
-  <div class="keys">
-    <KeyField
-      kind="steam"
-      label={t.steamKey}
-      help={t.steamKeyHelp}
-      bind:value={steamKey}
-      saved={setup.has_steam_key}
-      required={!setup.has_steam_key}
-    />
-    <KeyField
-      kind="grid"
-      label={t.gridKey}
-      help={t.gridKeyHelp}
-      bind:value={steamgriddbKey}
-      saved={setup.has_steamgriddb_key}
-    />
+  <div class="cards">
+    <section>
+      <h2><Icon name="user" />{t.account}</h2>
+      {#if setup.accounts.length}
+        <fieldset>
+          <legend>{t.accounts}</legend>
+          <div class="row">
+            {#each setup.accounts as account (account.steam_id)}
+              <button
+                class="pill"
+                type="button"
+                aria-pressed={profile === account.steam_id}
+                onclick={() => (profile = account.steam_id)}>{account.name}</button
+              >
+            {/each}
+          </div>
+        </fieldset>
+      {/if}
+      <label>
+        {t.accountHint}
+        <input bind:value={profile} required spellcheck="false" />
+      </label>
+    </section>
+    <section>
+      <h2><Icon name="key" />{t.steamKey}</h2>
+      <small>{t.steamKeyUse}</small>
+      <KeyField
+        kind="steam"
+        label={t.pasteKey}
+        help={t.steamKeyHelp}
+        bind:value={steamKey}
+        saved={setup.has_steam_key}
+        required={!setup.has_steam_key}
+      />
+    </section>
+    <section>
+      <h2><Icon name="key" />{t.gridKey}</h2>
+      <small><LinkedText text={t.gridKeyUse} /></small>
+      <KeyField
+        kind="grid"
+        label={t.pasteKey}
+        help={t.gridKeyHelp}
+        bind:value={steamgriddbKey}
+        saved={setup.has_steamgriddb_key}
+      />
+    </section>
   </div>
 
   {#if error}<p role="alert">{error}</p>{/if}
-
-  <button class="pill primary" disabled={saving} aria-busy={saving}>
-    <Icon name={saving ? "spinner" : "next"} />{saving ? t.checking : t.show}
-  </button>
-  <small>{t.privacy}</small>
+  <div class="row end">
+    <button class="pill primary" disabled={saving} aria-busy={saving}>
+      <Icon name={saving ? "spinner" : "next"} />{saving ? t.checking : t.show}
+    </button>
+    <small>{t.privacy}</small>
+  </div>
 </form>
 
 <style>
   form {
-    container-type: inline-size;
     display: grid;
+    gap: 20px;
+  }
+  section {
+    display: flex;
+    flex-direction: column;
     gap: 16px;
   }
-  .keys {
-    display: grid;
-    align-items: start;
-    gap: 16px;
-  }
-  @container (min-width: 34rem) {
-    .keys {
-      grid-template-columns: 1fr 1fr;
-      gap: 24px;
-    }
+  section > small {
+    font-size: 14px;
   }
   label {
     display: grid;
     gap: 6px;
+    font-size: 14px;
   }
   fieldset {
     border: 0;
@@ -109,8 +117,9 @@
   legend {
     padding: 0;
     margin-bottom: 6px;
+    font-size: 14px;
   }
-  .primary {
-    justify-self: start;
+  .end {
+    align-items: center;
   }
 </style>

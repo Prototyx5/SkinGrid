@@ -69,6 +69,32 @@ impl Artwork {
         }
     }
 
+    /// Vrai si l'image bouge : la rogner la figerait.
+    pub fn is_animated(&self) -> bool {
+        match self.format {
+            // Un PNG animé l'annonce avant ses données, par un bloc `acTL`.
+            Format::Png => {
+                let mut rest = self.bytes.get(8..).unwrap_or_default();
+                while let [a, b, c, d, kind @ ..] = rest {
+                    match kind.get(..4) {
+                        Some(b"acTL") => return true,
+                        Some(b"IDAT") | None => return false,
+                        _ => {}
+                    }
+                    let length = u32::from_be_bytes([*a, *b, *c, *d]) as usize;
+                    // Longueur, nom, données puis somme de contrôle.
+                    rest = rest.get(length.saturating_add(12)..).unwrap_or_default();
+                }
+                false
+            }
+            Format::Webp => {
+                self.bytes.get(12..16) == Some(b"VP8X")
+                    && self.bytes.get(20).is_some_and(|flags| flags & 0b10 != 0)
+            }
+            Format::Jpeg => false,
+        }
+    }
+
     /// Télécharge une image de SteamGridDB, et d'aucun autre site.
     pub async fn download(url: &str) -> Result<Self> {
         let url = Url::parse(url).map_err(|_| Error::UnknownImage)?;
@@ -149,6 +175,8 @@ pub struct CustomImage {
     pub restorable: bool,
     /// Vrai si l'app a remplacé une autre image personnalisée, qu'elle peut remettre.
     pub had_previous: bool,
+    /// Numéro SteamGridDB de l'image, si l'app la connaît.
+    pub image: Option<u64>,
     /// Jeu ajouté à la main dans Steam : sans cette image, il n'en aurait aucune.
     pub non_steam: bool,
 }
@@ -168,6 +196,10 @@ struct Backup {
     applied: String,
     /// Fichiers qui étaient là avant. Vide si Steam montrait son image d'origine.
     originals: Vec<String>,
+    /// Numéro SteamGridDB de l'image posée. Absent si elle vient de l'ordinateur, ou d'une version
+    /// de l'app qui ne le notait pas.
+    #[serde(default)]
+    image: Option<u64>,
 }
 
 const BACKUP_FILE: &str = "backup.json";
@@ -257,7 +289,14 @@ impl SteamLibrary {
     }
 
     /// Pose une image et garde celle qu'elle remplace.
-    pub fn apply(&self, app_id: u32, slot: Slot, artwork: &Artwork) -> Result<()> {
+    /// `image` est son numéro SteamGridDB, pour la reconnaître plus tard.
+    pub fn apply(
+        &self,
+        app_id: u32,
+        slot: Slot,
+        artwork: &Artwork,
+        image: Option<u64>,
+    ) -> Result<()> {
         fs::create_dir_all(&self.grid).map_err(storage)?;
         let current = self.current(app_id, slot);
         let folder = self.backup_folder(app_id, slot);
@@ -281,7 +320,7 @@ impl SteamLibrary {
         let stem = Self::stem(app_id, slot);
         let temporary = self.grid.join(format!("{stem}.steam-grid.tmp"));
         fs::write(&temporary, &artwork.bytes).map_err(storage)?;
-        let backup = Backup { applied: fingerprint(&artwork.bytes), originals };
+        let backup = Backup { applied: fingerprint(&artwork.bytes), originals, image };
         let state = serde_json::to_vec(&backup).map_err(|e| Error::Storage(e.to_string()))?;
         fs::write(folder.join(BACKUP_FILE), state).map_err(storage)?;
         self.remove(&current)?;
@@ -339,6 +378,7 @@ impl SteamLibrary {
                     slot,
                     modified: file.stamp.1,
                     restorable: backup.is_some(),
+                    image: backup.as_ref().and_then(|backup| backup.image),
                     had_previous: backup.is_some_and(|backup| !backup.originals.is_empty()),
                     non_steam: app_id >= NON_STEAM,
                 }
@@ -593,6 +633,42 @@ mod tests {
     }
 
     #[test]
+    fn applied_image_keeps_its_number_until_it_is_replaced() {
+        let folder = Folder::new();
+        let library = folder.library();
+        let number = || library.custom_images()[0].image;
+        library.apply(620, Slot::Portrait, &png(1), Some(42)).unwrap();
+        assert_eq!(number(), Some(42));
+        // Une image importée n'a pas de numéro.
+        library.apply(620, Slot::Portrait, &png(2), None).unwrap();
+        assert_eq!(number(), None);
+        library.apply(620, Slot::Portrait, &png(3), Some(43)).unwrap();
+        folder.write("620p.png", b"image d'un autre outil");
+        assert_eq!(number(), None);
+    }
+
+    #[test]
+    fn recognises_animated_images() {
+        let animated = |bytes: &[u8]| Artwork::from_bytes(bytes.to_vec()).unwrap().is_animated();
+        let png = |blocks: &[&[u8; 4]]| {
+            let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+            for name in blocks {
+                bytes.extend([0, 0, 0, 2]);
+                bytes.extend(*name);
+                bytes.extend([1, 2, 0, 0, 0, 0]);
+            }
+            bytes
+        };
+        assert!(animated(&png(&[b"IHDR", b"acTL", b"IDAT"])));
+        assert!(!animated(&png(&[b"IHDR", b"IDAT", b"acTL"])));
+        assert!(!animated(b"\x89PNG\xff\xff\xff\xff"));
+        assert!(animated(b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x02\0\0\0"));
+        assert!(!animated(b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x10\0\0\0"));
+        assert!(!animated(b"RIFF\0\0\0\0WEBPVP8 "));
+        assert!(!animated(&[0xff, 0xd8, 0xff, 0]));
+    }
+
+    #[test]
     fn apply_then_restore_brings_back_the_previous_image() {
         let folder = Folder::new();
         folder.write("620p.jpg", b"ancienne");
@@ -601,8 +677,8 @@ mod tests {
         let before = folder.files();
         let library = folder.library();
 
-        library.apply(620, Slot::Portrait, &png(1)).unwrap();
-        library.apply(620, Slot::Portrait, &png(2)).unwrap();
+        library.apply(620, Slot::Portrait, &png(1), None).unwrap();
+        library.apply(620, Slot::Portrait, &png(2), None).unwrap();
         assert_eq!(
             folder.files(),
             [
@@ -620,7 +696,7 @@ mod tests {
     fn restore_without_previous_image_returns_to_steam_artwork() {
         let folder = Folder::new();
         let library = folder.library();
-        library.apply(620, Slot::Hero, &png(1)).unwrap();
+        library.apply(620, Slot::Hero, &png(1), None).unwrap();
         let images = library.custom_images();
         assert_eq!((images[0].app_id, images[0].slot), (620, Slot::Hero));
         assert!(images[0].restorable);
@@ -633,10 +709,10 @@ mod tests {
         let folder = Folder::new();
         folder.write("620p.png", b"v1");
         let library = folder.library();
-        library.apply(620, Slot::Portrait, &png(1)).unwrap();
+        library.apply(620, Slot::Portrait, &png(1), None).unwrap();
         folder.write("620p.png", b"v2");
         assert!(!library.restore(620, Slot::Portrait).unwrap());
-        library.apply(620, Slot::Portrait, &png(2)).unwrap();
+        library.apply(620, Slot::Portrait, &png(2), None).unwrap();
         library.restore(620, Slot::Portrait).unwrap();
         assert_eq!(folder.files(), [file("620p.png", b"v2")]);
     }
@@ -647,8 +723,8 @@ mod tests {
         let library = folder.library();
         let webp = Artwork::from_bytes(b"RIFF0000WEBPxx".to_vec()).unwrap();
         let jpeg = Artwork::from_bytes(vec![0xff, 0xd8, 0xff, 0]).unwrap();
-        library.apply(5, Slot::Hero, &webp).unwrap();
-        library.apply(5, Slot::Landscape, &jpeg).unwrap();
+        library.apply(5, Slot::Hero, &webp, None).unwrap();
+        library.apply(5, Slot::Landscape, &jpeg, None).unwrap();
         let names: Vec<_> = folder.files().into_iter().map(|(name, _)| name).collect();
         assert_eq!(names, ["5.jpg", "5_hero.png"]);
         assert!(matches!(Artwork::from_bytes(b"<html>".to_vec()), Err(Error::UnknownImage)));
@@ -661,7 +737,7 @@ mod tests {
         let source = folder.0.join("Ma jaquette été.PNG");
         fs::write(&source, &png(9).bytes).unwrap();
         // L'identifiant d'un jeu que SteamGridDB ne connaît pas n'a rien de particulier.
-        library.apply(3_999_999, Slot::Portrait, &Artwork::open(&source).unwrap()).unwrap();
+        library.apply(3_999_999, Slot::Portrait, &Artwork::open(&source).unwrap(), None).unwrap();
         library.keep().unwrap();
         fs::remove_file(&source).unwrap();
         fs::remove_dir_all(library.folder()).unwrap();
@@ -702,7 +778,7 @@ mod tests {
         let folder = Folder::new();
         folder.write("440_hero.jpg", b"autre outil");
         let library = folder.library();
-        library.apply(620, Slot::Portrait, &png(1)).unwrap();
+        library.apply(620, Slot::Portrait, &png(1), None).unwrap();
         assert!(library.keep().unwrap().is_empty());
         let before = folder.files();
 
@@ -747,7 +823,7 @@ mod tests {
         folder.write("620_logo.png", b"logo");
         folder.write("440p.png", b"autre jeu");
         let library = folder.library();
-        library.apply(620, Slot::Hero, &png(1)).unwrap();
+        library.apply(620, Slot::Hero, &png(1), None).unwrap();
         library.keep().unwrap();
         let before = folder.files();
 
@@ -771,7 +847,7 @@ mod tests {
         folder.write("620p.jpg", b"retiree");
         let library = folder.library();
         library.remove_images(&[(620, Slot::Portrait)]).unwrap();
-        library.apply(620, Slot::Portrait, &png(2)).unwrap();
+        library.apply(620, Slot::Portrait, &png(2), None).unwrap();
         library.undo_removal().unwrap();
         assert_eq!(folder.files(), [file("620p.png", &png(2).bytes)]);
     }
@@ -802,8 +878,8 @@ mod tests {
         let folder = Folder::new();
         folder.write("620p.png", b"autre outil");
         let library = folder.library();
-        library.apply(620, Slot::Portrait, &png(1)).unwrap();
-        library.apply(620, Slot::Hero, &png(1)).unwrap();
+        library.apply(620, Slot::Portrait, &png(1), None).unwrap();
+        library.apply(620, Slot::Hero, &png(1), None).unwrap();
         let previous: Vec<_> = library.custom_images().iter().map(|i| i.had_previous).collect();
         assert_eq!(previous, [true, false]);
     }

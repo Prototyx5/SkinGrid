@@ -5,6 +5,7 @@
     applyImages,
     errorMessage,
     fullImage,
+    isImported,
     openLink,
     restoreImages,
     saveImages,
@@ -21,7 +22,6 @@
   import { Coverage } from "./coverage.svelte";
   import { Customs } from "./customs.svelte";
   import { Family } from "./family.svelte";
-  import Help from "./Help.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Gallery from "./Gallery.svelte";
   import Icon from "./Icon.svelte";
@@ -61,7 +61,8 @@
   const t = $derived(i18n.t);
 
   let query = $state("");
-  let picked = $state.raw<Game>();
+  /** Jeu ouvert dans chaque liste : changer de liste ne montre pas un jeu de l'autre. */
+  let picked = $state.raw<{ mine?: Game; family?: Game }>({});
   /** Change à chaque clic sur un jeu, même déjà affiché : ses images repartent du premier onglet. */
   let visit = $state(0);
   /** Type d'image à montrer d'abord. Sans choix, le premier qui a des images. */
@@ -80,6 +81,9 @@
       Math.max(LIBRARY_MIN, Math.min(chosenWidth ?? Math.max(340, Math.min(windowWidth * 0.384, 552)), libraryMax)),
     ),
   );
+
+  /** La partie de droite est étroite : les boutons secondaires n'y gardent que leur icône. */
+  const compact = $derived(windowWidth - (wide ? libraryWidth : 0) < 700);
 
   function resizeLibrary(value?: number) {
     chosenWidth = value;
@@ -125,7 +129,9 @@
         return changes === "none" ? !customs.changed(game.app_id) : !customs.has(game.app_id, changes);
       });
   });
-  const selected = $derived(picked ?? games[0]);
+  /** La famille n'est pas connectée : il n'y a ni liste ni jeu à montrer. */
+  const invited = $derived(source === "family" && !family.games);
+  const selected = $derived(picked[source] ?? listed[0]);
   const chosen = $derived(choices[selected?.app_id] ?? {});
 
   const chosenSlots = $derived(SLOTS.filter((slot) => chosen[slot]));
@@ -136,20 +142,24 @@
   const customHero = $derived(selected && customs.url(selected.app_id, "hero"));
   const listChoices = (find: (slot: Slot) => GridImage | undefined): Choice[] =>
     SLOTS.flatMap((slot) => {
-      const url = find(slot)?.url;
-      return url ? [{ slot, url }] : [];
+      const image = find(slot);
+      return image ? [{ slot, url: image.url, id: isImported(image) ? undefined : image.id }] : [];
     });
   const selection = $derived(listChoices((slot) => chosen[slot]));
   /** Une image déjà appliquée peut encore être téléchargée. */
   const savable = $derived(selected ? listChoices((slot) => chosen[slot] ?? inSteam(slot)) : []);
 
   function show(value: "mine" | "family") {
-    source = value;
     if (value === "family" && !family.games) family.load();
+    if (source === value) return;
+    source = value;
+    slot = undefined;
+    notice = undefined;
+    done = false;
   }
 
   function select(game: Game, wanted?: Slot) {
-    picked = game;
+    picked = { ...picked, [source]: game };
     slot = wanted;
     visit++;
     notice = undefined;
@@ -176,7 +186,7 @@
     } finally {
       working = undefined;
     }
-    if (game === selected.app_id) notice = result;
+    if (game === selected?.app_id) notice = result;
   }
 
   /** L'image vient d'être appliquée et rien d'autre n'a été choisi depuis. */
@@ -192,7 +202,7 @@
       // Une autre image a pu être choisie pendant l'envoi : elle reste à appliquer.
       const later = Object.entries(choices[id] ?? {}).filter(([slot, image]) => image && image !== images[slot as Slot]);
       choices = { ...choices, [id]: Object.fromEntries(later) };
-      done = id === selected.app_id && !later.length;
+      done = id === selected?.app_id && !later.length;
       await customs.load();
       return done ? t.game.applied : undefined;
     });
@@ -289,9 +299,9 @@
 
 <svelte:window bind:innerWidth={windowWidth} onkeydown={shortcut} />
 
-<div class={["showcase", { wide }]} style:--library="{libraryWidth}px">
+<div class={["showcase", { wide, compact }]} style:--library="{libraryWidth}px">
   <div class="backdrop" aria-hidden="true">
-    {#if selected}
+    {#if selected && !invited}
       {#key `${selected.app_id} ${chosen.hero?.url ?? customHero}`}
         <div transition:fade={{ duration: 200 }}>
           {#if chosen.hero}
@@ -316,7 +326,6 @@
     </div>
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="actions">
-      <Help label={t.header.about} text={t.header.source} />
       <button class="pill" onclick={refresh} disabled={loading} aria-busy={loading}>
         <Icon name={loading ? "spinner" : "refresh"} />{loading ? t.header.refreshing : t.header.refresh}
       </button>
@@ -326,6 +335,18 @@
     </div>
   </header>
 
+  {#if invited}
+    <main class="connect">
+      <h2>{t.family.title}</h2>
+      {#if family.busy}
+        <p role="status"><Icon name="spinner" />{t.family.loading}</p>
+      {:else}
+        {#if family.error}<p role="alert">{family.error}</p>{/if}
+        <p>{t.family.invite}</p>
+        <button class="pill primary" onclick={() => family.load(true)}><Icon name="user" />{t.family.logIn}</button>
+      {/if}
+    </main>
+  {:else}
   <Library
     title={source === "mine" ? t.header.mine : t.header.family}
     filtered={onlyCovered || changes !== "all"}
@@ -334,7 +355,7 @@
     {wide}
     pending={(game) => Object.values(choices[game.app_id] ?? {}).some(Boolean)}
     customCover={(game) => customs.url(game.app_id, "portrait")}
-    onlogout={source === "family" && family.games && !family.busy ? () => family.logOut() : undefined}
+    onlogout={source === "family" && !family.busy ? () => family.logOut() : undefined}
     onselect={select}
     onresize={resize}
   >
@@ -354,29 +375,18 @@
       {/if}
     {/snippet}
     {#snippet empty()}
-      {#if source === "mine" || family.games}
-        <p>
-          {listed.length
-            ? coverage.remaining
-              ? t.library.searching
-              : t.library.noMatch
-            : source === "mine"
-              ? t.library.noGames
-              : t.library.noFamilyGames}
-        </p>
-        {#if listed.length && filtering && !coverage.remaining}
-          <button class="pill" onclick={clearFilters}><Icon name="close" />{t.library.clearFilters}</button>
-        {/if}
-      {:else if family.busy}
-        <p role="status">{t.family.loading}</p>
-      {:else}
-        <div class="connect">
-          {#if family.error}<p role="alert">{family.error}</p>{/if}
-          <p>{t.family.invite}</p>
-          <button class="pill primary" onclick={() => family.load(true)}>
-            <Icon name="user" />{t.family.logIn}
-          </button>
-        </div>
+      {#if family.error}<p role="alert">{family.error}</p>{/if}
+      <p>
+        {listed.length
+          ? coverage.remaining
+            ? t.library.searching
+            : t.library.noMatch
+          : source === "mine"
+            ? t.library.noGames
+            : t.library.noFamilyGames}
+      </p>
+      {#if listed.length && filtering && !coverage.remaining}
+        <button class="pill" onclick={clearFilters}><Icon name="close" />{t.library.clearFilters}</button>
       {/if}
     {/snippet}
   </Library>
@@ -392,8 +402,9 @@
       />
     </div>
   {/if}
+  {/if}
 
-  {#if selected}
+  {#if selected && !invited}
     <main>
       <div class="title">
         <div class="chosen">
@@ -433,14 +444,16 @@
               disabled={!savable.length || !!working}
               aria-busy={working === "save"}
               aria-describedby="game-status"
+              title={compact ? t.game.download : undefined}
               onclick={save}
             >
-              <Icon name={working === "save" ? "spinner" : "download"} />{working === "save"
-                ? t.game.downloading
-                : t.game.download}
+              <Icon name={working === "save" ? "spinner" : "download"} /><span class="optional"
+                >{working === "save" ? t.game.downloading : t.game.download}</span
+              >
             </button>
             {#if customs.changed(selected.app_id)}
               <RemoveMenu
+                {compact}
                 slots={customs.slots(selected.app_id)}
                 busy={working === "restore" || customs.removing}
                 disabled={!!working || customs.removing}
@@ -470,7 +483,7 @@
           bind:filters
           {chosen}
           current={(slot) => customs.url(selected.app_id, slot)}
-          applied={(slot) => inSteam(slot)?.id}
+          applied={(slot) => inSteam(slot)?.id ?? customs.imageId(selected.app_id, slot)}
           removing={customs.removing}
           onremove={(slot) => remove([slot])}
           onchoose={choose}
@@ -543,7 +556,10 @@
       show(owned.has(game.app_id) ? "mine" : "family");
       select(game, slot);
     }}
-    ontour={() => (tour = "start")}
+    ontour={() => {
+      show("mine");
+      tour = "start";
+    }}
     onclose={() => (settings = false)}
   />
 {/if}
@@ -554,10 +570,12 @@
 <style>
   .showcase {
     --stage: 52vh;
+    /* Rien ne sépare la liste du jeu ouvert, sauf cet espace : la bannière passe derrière les deux. */
+    --gap: 64px;
     position: relative;
     height: 100vh;
     display: grid;
-    grid-template: "header" 76px "strip" 144px "main" minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: "header" 76px "strip" 158px "main" minmax(0, 1fr) / minmax(0, 1fr);
     overflow: hidden;
   }
   .showcase.wide {
@@ -598,10 +616,21 @@
     z-index: 1;
     background: linear-gradient(
       90deg,
-      rgb(10 12 16 / 0.6) calc(var(--library) - 30px),
+      rgb(10 12 16 / 0.72) 0,
+      rgb(10 12 16 / 0.7) calc(var(--library) - 30px),
       rgb(10 12 16 / 0.4) calc(var(--library) + 140px),
       rgb(10 12 16 / 0) calc(var(--library) + 480px)
     );
+  }
+
+  .compact {
+    --gap: 40px;
+  }
+  /* Fenêtre basse : le jeu ouvert laisse plus de place aux images. */
+  @media (max-height: 760px) {
+    .showcase {
+      --stage: 266px;
+    }
   }
 
   header,
@@ -650,9 +679,9 @@
     margin-left: auto;
   }
 
-  /* À cheval sur le bord de la liste, qui garde sa barre de défilement à distance. */
+  /* Au milieu de l'espace. */
   .splitter {
-    margin-left: -8px;
+    margin-left: calc(var(--gap) / 2 - 8px);
     grid-area: main;
     justify-self: start;
     z-index: 1;
@@ -666,6 +695,10 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+    /* Les images laissent déjà 8 px à leur contour. */
+    padding-left: calc(var(--gap) - 8px);
+  }
+  .showcase:not(.wide) main:not(.connect) {
     padding-left: 24px;
   }
   .title {
@@ -765,12 +798,28 @@
     margin-right: 6px;
     overflow-wrap: anywhere;
   }
+  /* Sans la famille, il n'y a ni liste ni jeu à montrer : l'invitation prend leur place. */
   .connect {
+    grid-column: 1 / -1;
+    grid-row: 2 / -1;
+    align-self: center;
+    justify-self: center;
     display: grid;
-    justify-items: start;
-    gap: 14px;
-    max-width: 60ch;
-    font-size: 14px;
+    justify-items: center;
+    gap: 20px;
+    max-width: 62ch;
+    padding: 0 32px 76px;
+    text-align: center;
+    text-wrap: balance;
+  }
+  .connect h2 {
+    font-size: 32px;
+    letter-spacing: -0.02em;
+  }
+  .connect p {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
   .notice {
     display: flex;

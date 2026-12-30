@@ -17,6 +17,9 @@
     return [...parts, { text: text.slice(end) }];
   });
 
+  /** Début du dernier mot, que l'icône suit à la ligne. Une adresse seule peut se couper n'importe où. */
+  const lastWord = (text: string) => text.lastIndexOf(" ") + 1;
+
   let failed = $state<string>();
 
   async function open(event: MouseEvent, { url, text }: { url?: string; text: string }) {
@@ -34,7 +37,9 @@
 </script>
 
 {#each parts as part, index (index)}{#if part.url}<a href={part.url} onclick={(event) => open(event, part)}
-      >{part.text}<Icon name={part.url.startsWith("folder:") ? "folder" : "external"} /></a
+      >{part.text.slice(0, lastWord(part.text))}<span class={{ whole: lastWord(part.text) }}
+        >{part.text.slice(lastWord(part.text))}<Icon name={part.url.startsWith("folder:") ? "folder" : "external"} /></span
+      ></a
     >{:else}{part.text}{/if}{/each}
 {#if failed}<span role="alert">{i18n.t.linkFailed(failed)}</span>{/if}
 
@@ -43,6 +48,9 @@
     color: var(--link);
     text-underline-offset: 3px;
     overflow-wrap: anywhere;
+  }
+  .whole {
+    white-space: nowrap;
   }
   a:hover {
     color: #fff;

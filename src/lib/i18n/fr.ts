@@ -24,8 +24,6 @@ export const fr: typeof en = {
     family: "Famille",
     refresh: "Actualiser",
     refreshing: "Actualisation…",
-    source: "Les images sont fournies par [SteamGridDB](https://www.steamgriddb.com/).",
-    about: "D'où viennent les images ?",
   },
 
   library: {
@@ -49,6 +47,7 @@ export const fr: typeof en = {
   },
 
   family: {
+    title: "Les jeux de votre famille",
     loading: "Chargement de la famille…",
     invite:
       "Connectez-vous à Steam pour voir les jeux que votre famille partage. La connexion se fait sur le site de Steam et reste sur cet ordinateur. Pour éviter de taper votre mot de passe, scannez le QR code de la page de Steam avec l'app Steam de votre téléphone.",
@@ -74,7 +73,6 @@ export const fr: typeof en = {
   images: {
     import: "Importer",
     importHelp: "Choisir une image sur cet ordinateur, en PNG, JPEG ou WebP",
-    useAs: (size) => `Image importée${size && ` (${size})`}. L'utiliser comme :`,
     unchoose: "Ne plus choisir cette image",
     types: "Type d'image",
     none: "Aucune image avec ces filtres",
@@ -101,6 +99,23 @@ export const fr: typeof en = {
     more: "Afficher plus d'images",
   },
 
+  import: {
+    title: "Importer une image",
+    detected: (slot, sure) => `D'après sa forme, c'est ${sure ? "" : "plutôt "}une ${slot}. Vous pouvez la mettre ailleurs.`,
+    suggested: "Détecté",
+    crop: "Rogner à cette forme",
+    frame: "Partie à garder. Déplacez-la avec les flèches, et changez sa taille avec + et −.",
+    size: "Taille de la partie à garder",
+    howTo: "Déplacez le cadre ou tirez ses coins.",
+    right: "L'image a déjà la bonne forme.",
+    wrong: "L'image n'a pas cette forme. Steam pourrait la couper ou l'étirer.",
+    animated: "Cette image est animée : la rogner la figerait. Elle reste entière, et Steam pourrait la couper ou l'étirer.",
+    result: (width, height) => `Résultat : ${width} × ${height}`,
+    small: "Elle risque d'être floue dans Steam.",
+    use: "Utiliser cette image",
+    edit: "Déplacer ou rogner cette image",
+  },
+
   viewer: {
     title: "Image en grand",
     position: (number, total) => `Image ${number} sur ${total}`,
@@ -124,10 +139,12 @@ export const fr: typeof en = {
     gridKeyHelp: "À créer sur [steamgriddb.com, dans Préférences puis API](https://www.steamgriddb.com/profile/preferences/api). Elle est nécessaire pour choisir des images.",
     saved: "Enregistrée",
     newKey: "Nouvelle clé",
+    pasteKey: "Collez votre clé",
+    intro: "Il faut votre compte et deux clés gratuites. Le bouton ? montre comment obtenir chacune.",
     change: "Changer",
     howTo: "Comment l'obtenir",
     steamKeyUse: "Elle sert à lire la liste de vos jeux et reste sur cet ordinateur.",
-    gridKeyUse: "Elle sert à chercher les images et reste sur cet ordinateur.",
+    gridKeyUse: "Elle sert à chercher les images, fournies par [SteamGridDB](https://www.steamgriddb.com/), et reste sur cet ordinateur.",
     accountDetail: (found, games, family) =>
       `${found ? "Trouvé sur cet ordinateur. " : ""}${games > 1 ? `${games} jeux` : `${games} jeu`}${family ? `, et ${family} en famille` : ""}.`,
     showKey: "Afficher la clé",
@@ -288,16 +305,17 @@ export const fr: typeof en = {
     finish: "Terminer",
     step: (number, total) => `${number} sur ${total}`,
     steps: {
-      library: ["Vos jeux", "Cliquez sur un jeu pour voir ses images. Le menu du haut peut n'afficher que les jeux pas encore modifiés."],
+      library: ["Vos jeux", "Cliquez sur un jeu pour voir ses images. Le menu et l'interrupteur filtrent la liste, et la barre à sa droite se déplace pour l'élargir."],
       source: ["Les jeux de votre famille", "Passez sur Famille pour voir les jeux que votre famille Steam partage avec vous."],
       slots: [
         "Trois types d'images",
         "La jaquette est l'image verticale de la bibliothèque, la jaquette large sa version horizontale, et la bannière la grande image en haut de la page du jeu.",
       ],
-      filters: ["Affichage et filtres", "Affichez seulement les images NSFW, masquez les images animées ou changez la taille des images."],
+      import: ["Importer une image", "Vous avez déjà une image sur cet ordinateur ? Importez-la en PNG, JPEG ou WebP. L'app propose son type, et vous pouvez la rogner."],
+      filters: ["Affichage et filtres", "Filtres montre seulement les images NSFW ou masque les images animées. À côté, changez la taille des images."],
       results: ["Choisir une image", "Cliquez sur une image pour la choisir. La loupe l'affiche en grand."],
-      actions: ["Utiliser vos images", "Appliquez-les dans Steam ou téléchargez-les. Le bouton Retirer fait revenir les images d'origine."],
-      settings: ["Les réglages", "Changez la langue, ou laissez l'app remettre vos images si Steam les perd."],
+      actions: ["Utiliser vos images", "Appliquez-les dans Steam ou téléchargez-les. Retirer fait revenir les images d'origine. Si Steam doit redémarrer pour les afficher, un bouton apparaît ici."],
+      settings: ["Les réglages", "Retrouvez toutes vos images posées dans Steam, changez de langue, ou laissez l'app remettre une image que Steam a perdue."],
     },
   },
 

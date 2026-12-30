@@ -3,6 +3,7 @@
   import { errorMessage } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
+  import LinkedText from "./LinkedText.svelte";
 
   interface Props {
     icon: ComponentProps<typeof Icon>["name"];
@@ -75,7 +76,7 @@
     </form>
   {:else}
     <div class="value">{@render value()}</div>
-    <small>{help}</small>
+    <small><LinkedText text={help} /></small>
     <div class="row">
       <button class="pill" bind:this={change} onclick={() => (editing = true)}><Icon name="edit" />{t.change}</button>
       {@render actions?.()}

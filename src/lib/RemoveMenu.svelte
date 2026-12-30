@@ -9,11 +9,13 @@
     slots: Slot[];
     busy: boolean;
     disabled: boolean;
+    /** Seule l'icône est montrée. */
+    compact: boolean;
     onremove: (slots: Slot[]) => void;
     /** Présent si l'app a remplacé d'autres images personnalisées. */
     onrestore?: () => void;
   }
-  let { slots, busy, disabled, onremove, onrestore }: Props = $props();
+  let { slots, busy, disabled, compact, onremove, onrestore }: Props = $props();
 
   const t = $derived(i18n.t);
 
@@ -23,9 +25,9 @@
   }
 </script>
 
-<Dropdown class="pill" aria-busy={busy} {disabled}>
+<Dropdown class="pill" aria-busy={busy} {disabled} title={compact ? t.removal.open : undefined}>
   {#snippet trigger()}
-    <Icon name={busy ? "spinner" : "trash"} />{busy ? t.removal.removing : t.removal.open}<Icon name="down" />
+    <Icon name={busy ? "spinner" : "trash"} /><span class="optional">{busy ? t.removal.removing : t.removal.open}</span><Icon name="down" />
   {/snippet}
   {#snippet children(close)}
     <div class="menu">

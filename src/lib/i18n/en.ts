@@ -25,8 +25,6 @@ export const en = {
     family: "Family",
     refresh: "Refresh",
     refreshing: "Refreshing…",
-    source: "Images are provided by [SteamGridDB](https://www.steamgriddb.com/).",
-    about: "Where do the images come from?",
   },
 
   library: {
@@ -50,6 +48,7 @@ export const en = {
   },
 
   family: {
+    title: "Your family's games",
     loading: "Loading your family's games…",
     invite:
       "Sign in to Steam to see the games your family shares. You sign in on Steam's own website, and the session stays on this computer. To skip typing your password, scan the QR code on Steam's page with the Steam app on your phone.",
@@ -75,7 +74,6 @@ export const en = {
   images: {
     import: "Import",
     importHelp: "Choose a PNG, JPEG or WebP image on this computer",
-    useAs: (size: string) => `Imported image${size && ` (${size})`}. Use it as:`,
     unchoose: "Stop choosing this image",
     types: "Image type",
     none: "No images with these filters",
@@ -88,7 +86,7 @@ export const en = {
     display: "Filters",
     noAnimated: "No animated images",
     removeFilter: (filter: string) => `Remove filter: ${filter}`,
-    current: "In Steam now",
+    current: "In Steam",
     chosen: "Chosen",
     remove: (slot: string) => `Remove from Steam: ${slot}`,
     keepCurrent: "Keep the image that is in Steam now",
@@ -100,6 +98,23 @@ export const en = {
     loading: "Loading images…",
     empty: "SteamGridDB has no images for this game with these filters. You can import one from this computer.",
     more: "Show more images",
+  },
+
+  import: {
+    title: "Import an image",
+    detected: (slot: string, sure: boolean) => `From its shape, ${sure ? "this is" : "this is closest to"} a ${slot}. You can put it somewhere else.`,
+    suggested: "Detected",
+    crop: "Crop to this shape",
+    frame: "Part to keep. Move it with the arrow keys, and change its size with + and −.",
+    size: "Size of the part to keep",
+    howTo: "Move the frame, or pull its corners.",
+    right: "The image already has the right shape.",
+    wrong: "The image doesn't have this shape. Steam may cut or stretch it.",
+    animated: "This image is animated: cropping would freeze it. It stays whole, and Steam may cut or stretch it.",
+    result: (width: number, height: number) => `Result: ${width} × ${height}`,
+    small: "It may look blurry in Steam.",
+    use: "Use this image",
+    edit: "Move or crop this image",
   },
 
   viewer: {
@@ -125,10 +140,12 @@ export const en = {
     gridKeyHelp: "Create one on [steamgriddb.com, under Preferences, then API](https://www.steamgriddb.com/profile/preferences/api). You need it to choose images.",
     saved: "Saved",
     newKey: "New key",
+    pasteKey: "Paste your key",
+    intro: "You need your account and two free keys. The ? button shows how to get each one.",
     change: "Change",
     howTo: "How to get it",
     steamKeyUse: "It is used to read your list of games, and stays on this computer.",
-    gridKeyUse: "It is used to find images, and stays on this computer.",
+    gridKeyUse: "It is used to find images, provided by [SteamGridDB](https://www.steamgriddb.com/), and stays on this computer.",
     accountDetail: (found: boolean, games: number, family?: number) =>
       `${found ? "Found on this computer. " : ""}${games === 1 ? "1 game" : `${games} games`}${family ? `, and ${family} from your family` : ""}.`,
     showKey: "Show the key",
@@ -285,16 +302,17 @@ export const en = {
     finish: "Done",
     step: (number: number, total: number) => `${number} of ${total}`,
     steps: {
-      library: ["Your games", "Click a game to see its images. The menu at the top can show only the games you haven't customized yet."],
+      library: ["Your games", "Click a game to see its images. The menu and the switch filter the list, and you can drag the bar on its right to make it wider."],
       source: ["Your family's games", "Switch to Family to see the games your Steam family shares with you."],
       slots: [
         "Three types of images",
         "The cover is the vertical image in the library, the wide cover is its horizontal version, and the banner is the big image at the top of the game's page.",
       ],
-      filters: ["Display and filters", "Show NSFW images only, hide animated images, or change the size of the images."],
+      import: ["Import an image", "Already have an image on this computer? Import it as a PNG, JPEG or WebP. The app suggests its type, and you can crop it."],
+      filters: ["Display and filters", "Filters shows NSFW images only, or hides animated images. Next to it, change the size of the images."],
       results: ["Choose an image", "Click an image to choose it. The magnifying glass shows it full size."],
-      actions: ["Use your images", "Apply them in Steam or download them. The Remove button brings the original images back."],
-      settings: ["Settings", "Change the language, or let the app put your images back if Steam loses them."],
+      actions: ["Use your images", "Apply them in Steam or download them. Remove brings the original images back. If Steam needs a restart to show them, a button appears here."],
+      settings: ["Settings", "Find all your images in Steam, change the language, or let the app put back an image that Steam lost."],
     } satisfies Record<string, [title: string, text: string]>,
   },
 

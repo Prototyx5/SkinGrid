@@ -136,6 +136,8 @@ export class Customs {
     });
 
   has = (appId: number, slot: Slot) => this.#images.has(key(appId, slot));
+  /** Numéro SteamGridDB de l'image en place, même si l'app a été fermée depuis. */
+  imageId = (appId: number, slot: Slot) => this.#images.get(key(appId, slot))?.image ?? undefined;
   changed = (appId: number) => SLOTS.some((slot) => this.has(appId, slot));
   slots = (appId: number) => SLOTS.filter((slot) => this.has(appId, slot));
   hadPrevious = (appId: number) => SLOTS.some((slot) => this.#images.get(key(appId, slot))?.had_previous);

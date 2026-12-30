@@ -14,7 +14,11 @@ use steam_core::{
     Error, Language, Result,
 };
 use tauri::{
-    http::{header::CONTENT_TYPE, Response, StatusCode},
+    http::{
+        header::{ACCESS_CONTROL_ALLOW_ORIGIN, CONTENT_TYPE},
+        HeaderValue, Response, StatusCode,
+    },
+    ipc::{InvokeBody, Request},
     AppHandle, Manager, WebviewWindow,
 };
 use tauri_plugin_dialog::DialogExt;
@@ -35,6 +39,16 @@ fn files() -> MutexGuard<'static, ()> {
 pub struct Choice {
     slot: Slot,
     url: String,
+    /// Numéro SteamGridDB. Absent pour une image de l'ordinateur.
+    id: Option<u64>,
+}
+
+/// Image de l'ordinateur prête à être placée.
+#[derive(Serialize)]
+pub struct Imported {
+    number: usize,
+    animated: bool,
+    mime: &'static str,
 }
 
 /// Images choisies sur l'ordinateur depuis l'ouverture de l'app. Leur place est leur numéro.
@@ -98,10 +112,11 @@ pub fn library(app: &AppHandle) -> Result<SteamLibrary> {
 }
 
 /// Télécharge toutes les images avant d'en utiliser une, pour ne rien faire à moitié.
-async fn download_all(app: &AppHandle, choices: Vec<Choice>) -> Result<Vec<(Slot, Arc<Artwork>)>> {
+async fn download_all(app: &AppHandle, choices: Vec<Choice>) -> Result<Vec<(Choice, Arc<Artwork>)>> {
     let mut artworks = Vec::new();
     for choice in choices {
-        artworks.push((choice.slot, choice.artwork(app).await?));
+        let artwork = choice.artwork(app).await?;
+        artworks.push((choice, artwork));
     }
     Ok(artworks)
 }
@@ -125,7 +140,10 @@ pub fn serve(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
     let mut response = Response::default();
     match image() {
         Some((bytes, mime)) => {
-            response.headers_mut().insert(CONTENT_TYPE, mime.parse().expect("type connu"));
+            let headers = response.headers_mut();
+            headers.insert(CONTENT_TYPE, mime.parse().expect("type connu"));
+            // Sans cela, l'interface pourrait montrer l'image mais pas la rogner.
+            headers.insert(ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
             *response.body_mut() = bytes;
         }
         None => *response.status_mut() = StatusCode::NOT_FOUND,
@@ -216,7 +234,9 @@ pub async fn apply_images(app: AppHandle, app_id: u32, choices: Vec<Choice>) -> 
     let library = library(&app)?;
     let artworks = download_all(&app, choices).await?;
     let _files = files();
-    artworks.iter().try_for_each(|(slot, artwork)| library.apply(app_id, *slot, artwork))
+    artworks
+        .iter()
+        .try_for_each(|(choice, artwork)| library.apply(app_id, choice.slot, artwork, choice.id))
 }
 
 /// Remet les images que l'app avait remplacées pour ce jeu.
@@ -243,19 +263,27 @@ pub async fn save_images(
     let Some(folder) = pick_folder(&app, language)? else {
         return Ok(None);
     };
-    for (slot, artwork) in download_all(&app, choices).await? {
-        artwork.save_to(&folder, &game, label(slot, language))?;
+    for (choice, artwork) in download_all(&app, choices).await? {
+        artwork.save_to(&folder, &game, label(choice.slot, language))?;
     }
     app.state::<SavedFolder>().set(&folder);
     Ok(Some(folder))
 }
 
-/// Demande une image de l'ordinateur et renvoie son numéro. `None` si la personne annule.
+/// Demande une image de l'ordinateur. `None` si la personne annule.
 #[tauri::command]
-pub async fn import_image(app: AppHandle, window: WebviewWindow) -> Result<Option<usize>> {
+pub async fn import_image(app: AppHandle, window: WebviewWindow) -> Result<Option<Imported>> {
     let Some(path) = pick_image(&app, &window)? else { return Ok(None) };
     let artwork = Artwork::open(&path)?;
-    Ok(Some(app.state::<Imports>().add(artwork)))
+    let (animated, mime) = (artwork.is_animated(), artwork.mime());
+    Ok(Some(Imported { number: app.state::<Imports>().add(artwork), animated, mime }))
+}
+
+/// Garde une image que l'interface vient de rogner, envoyée telle quelle. Renvoie son numéro.
+#[tauri::command(async)]
+pub fn import_crop(app: AppHandle, request: Request<'_>) -> Result<usize> {
+    let InvokeBody::Raw(bytes) = request.body() else { return Err(Error::UnknownImage) };
+    Ok(app.state::<Imports>().add(Artwork::from_bytes(bytes.clone())?))
 }
 
 fn pick_image(app: &AppHandle, window: &WebviewWindow) -> Result<Option<PathBuf>> {

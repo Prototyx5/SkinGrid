@@ -20,8 +20,8 @@
     {label}<Icon name="close" />
   </button>
 {/each}
-<Dropdown class="pill">
-  {#snippet trigger()}<Icon name="filter" />{t.display}<Icon name="down" />{/snippet}
+<Dropdown class="pill" title={t.display}>
+  {#snippet trigger()}<Icon name="filter" /><span class="optional">{t.display}</span><Icon name="down" />{/snippet}
   <div class="switches">
     <Switch bind:checked={filters.nsfw_only} label={t.nsfwOnly} />
     <Switch bind:checked={filters.animated} label={t.animated} />

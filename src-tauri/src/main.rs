@@ -204,6 +204,7 @@ fn main() {
             list_family,
             family_log_out,
             library::import_image,
+            library::import_crop,
             library::custom_images,
             library::keep_images,
             library::set_keep_images,

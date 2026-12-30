@@ -126,19 +126,15 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    /* Un panneau, comme les cartes des réglages : la liste se distingue du jeu ouvert à côté. */
-    padding: 0 8px 0 32px;
-    border: 1px solid var(--panel-edge);
-    border-width: 1px 1px 0 0;
-    border-top-right-radius: 20px;
-    background: var(--panel);
+    padding-left: 32px;
+    container-type: inline-size;
   }
   .heading {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 12px;
-    padding: 18px 24px 8px 0;
+    padding: 18px 32px 8px 0;
   }
   h2 {
     font-size: 32px;
@@ -146,6 +142,15 @@
   }
   .heading span {
     color: var(--muted);
+  }
+  /* Liste étroite : le titre, le nombre et « Réduire » restent sur une ligne. */
+  @container (max-width: 360px) {
+    .heading {
+      column-gap: 8px;
+    }
+    h2 {
+      font-size: 26px;
+    }
   }
   .actions {
     display: flex;
@@ -162,7 +167,7 @@
     align-content: start;
     gap: 22px 18px;
     margin-left: -8px;
-    padding: 8px 14px 32px 8px;
+    padding: 8px 22px 32px 8px;
   }
   /* Les jeux hors de l'écran ne sont pas dessinés : les grandes bibliothèques restent fluides. */
   .game {
@@ -215,8 +220,6 @@
     min-width: 0;
     display: flex;
     padding: 5px 0 0 32px;
-    border-block: 1px solid var(--panel-edge);
-    background: var(--panel);
   }
   /* Seuls les jeux défilent : le bouton Agrandir reste à côté, sans les recouvrir. */
   .thumbs {
@@ -235,7 +238,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 0 16px;
-    padding: 0 24px 12px 0;
+    padding: 0 32px 12px 0;
     font-size: 13px;
   }
   .thumb,

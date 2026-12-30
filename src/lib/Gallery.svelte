@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { closestSlot, errorMessage, importImage, isImported, SLOTS, type Filters, type Game, type GridImage, type Slot } from "./api";
+  import { errorMessage, importImage, isImported, SLOTS, type Filters, type Game, type GridImage, type Slot } from "./api";
+  import type { Source } from "./crop";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import ImageFilters from "./ImageFilters.svelte";
+  import ImportDialog from "./ImportDialog.svelte";
   import Lightbox from "./Lightbox.svelte";
   import { isVideo } from "./media";
   import Media from "./Media.svelte";
@@ -67,6 +69,8 @@
 
   let importing = $state(false);
   let importError = $state("");
+  /** Image à placer et à rogner. `from` est l'emplacement qu'elle occupe déjà. */
+  let placing = $state.raw<{ source: Source; from?: Slot }>();
   let left = false;
   onDestroy(() => (left = true));
 
@@ -74,9 +78,9 @@
     importing = true;
     importError = "";
     try {
-      const image = await importImage();
+      const source = await importImage();
       // Si un autre jeu a été ouvert entre-temps, l'image ne doit pas lui revenir.
-      if (image && !left) use(image, closestSlot(image));
+      if (source && !left) placing = { source };
     } catch (e) {
       importError = errorMessage(e);
     } finally {
@@ -85,13 +89,9 @@
   }
 
   function use(image: GridImage, id: Slot) {
+    if (placing?.from && placing.from !== id) onchoose(placing.from, undefined);
     onchoose(id, image);
     wanted = slots.find((option) => option.id === id);
-  }
-
-  function move(image: GridImage, to: Slot) {
-    onchoose(slot.id, undefined);
-    use(image, to);
   }
 
   /** Un second clic sur l'image choisie, ou un clic sur celle de Steam, annule le choix. */
@@ -128,8 +128,8 @@
       >
     {/each}
   </div>
-  <button class="pill" disabled={importing} aria-busy={importing} title={t.importHelp} onclick={pickImage}>
-    <Icon name={importing ? "spinner" : "folder"} />{t.import}
+  <button class="pill" disabled={importing} aria-busy={importing} title={t.importHelp} data-tour="import" onclick={pickImage}>
+    <Icon name={importing ? "spinner" : "folder"} /><span class="optional">{t.import}</span>
   </button>
   <div class="view" data-tour="filters">
     <div class="filters"><ImageFilters bind:filters /></div>
@@ -145,16 +145,6 @@
 </div>
 
 {#if importError}<p class="import" role="alert">{importError}</p>{/if}
-{#if imported}
-  <div class="import">
-    <span>{t.useAs(`${imported.width} × ${imported.height}`)}</span>
-    <div class="tabs" role="group" aria-label={t.useAs("")}>
-      {#each SLOTS as id (id)}
-        <button aria-pressed={id === slot.id} onclick={() => id !== slot.id && move(imported, id)}>{i18n.t.slots[id]}</button>
-      {/each}
-    </div>
-  </div>
-{/if}
 
 <section
   class="results"
@@ -169,6 +159,14 @@
         <Media src={imported.thumb} />
       </button>
       <span class="badge pending">{t.chosen}</span>
+      {#if imported.source}
+        <button
+          class="corner"
+          aria-label={i18n.t.import.edit}
+          title={i18n.t.import.edit}
+          onclick={() => (placing = { source: imported.source!.from, from: slot.id })}><Icon name="edit" /></button
+        >
+      {/if}
     </div>
   {/if}
   {#if inSteam && listed === undefined}
@@ -231,6 +229,14 @@
   </div>
 </section>
 
+{#if placing}
+  <ImportDialog
+    source={placing.source}
+    start={placing.from && { slot: placing.from, crop: imported?.source?.crop }}
+    onuse={use}
+    onclose={() => (placing = undefined)}
+  />
+{/if}
 {#if zoomed !== undefined}
   <Lightbox
     images={list.images}
@@ -282,12 +288,19 @@
     gap: 6px 12px;
     padding: 0 32px 0 8px;
   }
+  :global(.compact) .results {
+    --tile-min: calc(var(--tile) * 0.75);
+  }
+  :global(.compact) .bar,
+  :global(.compact) .view {
+    gap: 6px 8px;
+  }
   .results {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile), 100%), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--tile-min, var(--tile)), 100%), 1fr));
     /* Chaque ligne garde la hauteur des images, même quand il y en a trop pour l'écran. */
     grid-auto-rows: max-content;
     align-content: start;

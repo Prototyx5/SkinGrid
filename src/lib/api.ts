@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import type { Crop, Source } from "./crop";
 import { i18n, type Language } from "./i18n/index.svelte";
 
 export interface Game {
@@ -44,6 +45,8 @@ export interface GridImage {
   width: number;
   height: number;
   author: { name: string | null } | null;
+  /** Image de l'ordinateur dont celle-ci vient, et la partie gardée. */
+  source?: { from: Source; crop?: Crop };
 }
 
 export const listImages = (appId: number, slot: Slot, filters: Filters, page: number) =>
@@ -88,6 +91,8 @@ export interface CustomImage {
   restorable: boolean;
   /** L'app a remplacé une autre image personnalisée, qu'elle peut remettre. */
   had_previous: boolean;
+  /** Numéro SteamGridDB de l'image, si l'app l'a posée. */
+  image: number | null;
   /** Jeu ajouté à la main dans Steam, qui n'a pas d'image d'origine. */
   non_steam: boolean;
 }
@@ -100,6 +105,8 @@ export interface Removal {
 export interface Choice {
   slot: Slot;
   url: string;
+  /** Numéro SteamGridDB. Absent pour une image de l'ordinateur. */
+  id?: number;
 }
 
 export interface Place {
@@ -146,30 +153,23 @@ export function errorMessage(error: unknown): string {
   return t.errors[kind] ?? t.unknownError(kind);
 }
 
-const IMPORT = "import:";
+export const IMPORT = "import:";
 export const isImported = (image: GridImage | undefined) => !!image?.url.startsWith(IMPORT);
 /** Adresse affichable de l'image entière. */
 export const fullImage = (image: GridImage) => (isImported(image) ? image.thumb : image.url);
+export const importedUrl = (number: number) => `${convertFileSrc("", "steam-image")}import/${number}`;
 
 /** Demande une image de l'ordinateur. Renvoie `null` si la personne annule. */
-export async function importImage(): Promise<GridImage | null> {
-  const number = await invoke<number | null>("import_image");
-  if (number === null) return null;
-  const thumb = `${convertFileSrc("", "steam-image")}import/${number}`;
+export async function importImage(): Promise<Source | null> {
+  const imported = await invoke<Pick<Source, "number" | "animated" | "mime"> | null>("import_image");
+  if (!imported) return null;
+  const url = importedUrl(imported.number);
   const picture = new Image();
-  picture.src = thumb;
+  picture.src = url;
   try {
     await picture.decode();
   } catch {
     throw { kind: "unknown_image", detail: "" } satisfies AppError;
   }
-  // Les numéros négatifs ne peuvent pas être ceux d'une image de SteamGridDB.
-  return { id: -number - 1, url: `${IMPORT}${number}`, thumb, width: picture.naturalWidth, height: picture.naturalHeight, author: null };
-}
-
-/** Emplacement dont la forme ressemble le plus à celle de l'image. */
-export function closestSlot({ width, height }: GridImage): Slot {
-  const shapes: Record<Slot, number> = { portrait: 2 / 3, landscape: 460 / 215, hero: 1920 / 620 };
-  const distance = (slot: Slot) => Math.abs(Math.log(width / height / shapes[slot]));
-  return SLOTS.reduce((best, slot) => (distance(slot) < distance(best) ? slot : best));
+  return { ...imported, url, width: picture.naturalWidth, height: picture.naturalHeight };
 }
