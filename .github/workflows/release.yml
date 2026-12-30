@@ -1,17 +1,29 @@
-# Publier une version (tag comme v0.5.1) sur la page des versions du dépôt compile
-# l'app et y joint SkinGrid.exe. Lancé à la main, il garde le fichier dans le run.
+# Compile l'app et la garde dans le run. Sans rien remplir, un lancement à la main ne
+# publie jamais. Pour publier : le lancer sur main avec « publish » égal à la version de
+# package.json (comme 0.9.0) et les notes de la version. Il crée alors le tag et la
+# version, avec SkinGrid.exe déjà joint. Une version publiée depuis la page GitHub reçoit
+# aussi son fichier.
 name: Release
 
 on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Version to publish, like 0.9.0. Leave empty to only build the app.
+        type: string
+        default: ""
+      notes:
+        description: Release notes (Markdown). Required to publish.
+        type: string
+        default: ""
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: windows-latest
     defaults:
       run:
@@ -25,6 +37,18 @@ jobs:
       - name: Compare the tag with the app version
         if: github.event_name == 'release'
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - name: Check that this version can be published
+        if: github.event_name == 'workflow_dispatch' && inputs.publish != ''
+        env:
+          VERSION: ${{ inputs.publish }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Only main can be published."
+          [ "$VERSION" = "$(node -p "require('./package.json').version")" ] || fail "The version to publish is not the one in package.json."
+          [[ "$NOTES" =~ [^[:space:]] ]] || fail "The release notes are empty."
+          tags=$(git ls-remote --tags origin "refs/tags/v$VERSION") || fail "Could not read the existing tags."
+          [ -z "$tags" ] || fail "v$VERSION already exists."
       - run: npm ci
       - run: npm run check
       - run: cargo test -p steam-core --locked
@@ -35,8 +59,30 @@ jobs:
           name: SkinGrid
           path: target/release/SkinGrid.exe
           if-no-files-found: error
+
+  # Seul ce job peut écrire dans le dépôt.
+  publish:
+    needs: build
+    if: github.event_name == 'release' || inputs.publish != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: SkinGrid
       - name: Attach the app to the release
         if: github.event_name == 'release'
+        run: gh release upload "$GITHUB_REF_NAME" SkinGrid.exe --clobber
+      # La version reste un brouillon, invisible, tant que le fichier n'est pas joint.
+      - name: Publish the release with the app attached
+        if: github.event_name == 'workflow_dispatch'
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" target/release/SkinGrid.exe --clobber
+          VERSION: ${{ inputs.publish }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          printf '%s\n' "$NOTES" |
+            gh release create "v$VERSION" SkinGrid.exe --target "$GITHUB_SHA" --title "SkinGrid $VERSION" --notes-file -
