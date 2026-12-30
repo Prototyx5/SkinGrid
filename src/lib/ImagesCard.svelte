@@ -5,6 +5,7 @@
   import Icon from "./Icon.svelte";
   import LinkedText from "./LinkedText.svelte";
   import Media from "./Media.svelte";
+  import { arrange } from "./mosaic";
   import ResetImages from "./ResetImages.svelte";
   import RestartSteam from "./RestartSteam.svelte";
   import Switch from "./Switch.svelte";
@@ -18,7 +19,7 @@
   let { customs, games, onopen }: Props = $props();
 
   const t = $derived(i18n.t.preferences);
-  const ratios: Record<Slot, string> = { portrait: "2 / 3", landscape: "460 / 215", hero: "1920 / 620" };
+  const ratios: Record<Slot, number> = { portrait: 2 / 3, landscape: 460 / 215, hero: 1920 / 620 };
   let saving = $state(false);
   let error = $state("");
   let resetting = $state(false);
@@ -30,6 +31,13 @@
       .sort((a, b) =>
         a.game && b.game ? a.game.name.localeCompare(b.game.name) : Number(!a.game) - Number(!b.game) || a.app_id - b.app_id,
       ),
+  );
+  let box = $state<DOMRectReadOnly>();
+  const lines = $derived(
+    arrange(images.map(({ slot }) => ratios[slot]), Math.floor(box?.width ?? 0)).map(({ height, tiles }) => ({
+      height,
+      tiles: tiles.map(({ index, width }) => ({ ...images[index], width })),
+    })),
   );
 
   async function setKeep(keep: boolean) {
@@ -54,22 +62,27 @@
   {/if}
 
   <div class="mosaic">
-    {#each images as { app_id, slot, game, url } (`${app_id} ${slot}`)}
-      {#if game}
-        <button
-          style:aspect-ratio={ratios[slot]}
-          aria-label={t.imageOf(i18n.t.slots[slot], game.name)}
-          title={t.imageOf(i18n.t.slots[slot], game.name)}
-          onclick={() => onopen(game, slot)}
-        >
-          <Media src={url} />
-        </button>
-      {:else}
-        <span style:aspect-ratio={ratios[slot]} title={t.unknownGame}><Media src={url} alt={t.unknownGame} /></span>
-      {/if}
-    {:else}
-      {#if !customs.error}<p class="muted">{t.noImages}</p>{/if}
-    {/each}
+    <div bind:contentRect={box}>
+      {#each lines as { height, tiles }, index (index)}
+        <div class="line" style:height="{height}px">
+          {#each tiles as { app_id, slot, game, url, width } (`${app_id} ${slot}`)}
+            {#if game}
+              <button
+                style:width="{width}px"
+                aria-label={t.imageOf(i18n.t.slots[slot], game.name)}
+                title={t.imageOf(i18n.t.slots[slot], game.name)}
+                onclick={() => onopen(game, slot)}
+              >
+                <Media src={url} />
+              </button>
+            {:else}
+              <span style:width="{width}px" title={t.unknownGame}><Media src={url} alt={t.unknownGame} /></span>
+            {/if}
+          {/each}
+        </div>
+      {/each}
+    </div>
+    {#if !images.length && !customs.error}<p class="muted">{t.noImages}</p>{/if}
   </div>
 
   {#if error}<p role="alert">{error}</p>{/if}
@@ -119,24 +132,26 @@
     contain: size;
     flex: 1;
     min-height: 128px;
-    display: flex;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    gap: 12px;
-    /* Laisse la place au contour de l'image choisie au clavier. */
-    margin: -6px;
+    /* Laisse la place au contour de l'image choisie au clavier, et à la barre de défilement dans la marge de la carte. */
+    margin: -6px -16px -6px -6px;
     padding: 6px;
+    scrollbar-gutter: stable;
     overflow-y: auto;
   }
-  .mosaic > :is(button, span) {
+  .line {
+    display: flex;
+    gap: 12px;
+  }
+  .line + .line {
+    margin-top: 12px;
+  }
+  .line > :is(button, span) {
     flex: none;
-    max-width: 100%;
-    height: 116px;
     border-radius: 8px;
     overflow: hidden;
     background: #21252d;
   }
-  .mosaic > button:hover {
+  .line > button:hover {
     box-shadow: 0 0 0 2px #fff;
   }
   .mosaic :global(:is(img, video)) {

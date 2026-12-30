@@ -22,6 +22,8 @@
     display: flex;
     align-items: center;
     gap: 12px;
+    user-select: none;
+    cursor: default;
   }
   .brand > div {
     display: grid;

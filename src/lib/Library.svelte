@@ -126,14 +126,19 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding-left: 32px;
+    /* Un panneau, comme les cartes des réglages : la liste se distingue du jeu ouvert à côté. */
+    padding: 0 8px 0 32px;
+    border: 1px solid var(--panel-edge);
+    border-width: 1px 1px 0 0;
+    border-top-right-radius: 20px;
+    background: var(--panel);
   }
   .heading {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 12px;
-    padding: 18px 32px 8px 0;
+    padding: 18px 24px 8px 0;
   }
   h2 {
     font-size: 32px;
@@ -157,7 +162,7 @@
     align-content: start;
     gap: 22px 18px;
     margin-left: -8px;
-    padding: 8px 22px 32px 8px;
+    padding: 8px 14px 32px 8px;
   }
   /* Les jeux hors de l'écran ne sont pas dessinés : les grandes bibliothèques restent fluides. */
   .game {
@@ -209,15 +214,16 @@
     grid-area: strip;
     min-width: 0;
     display: flex;
-    align-items: center;
-    padding-left: 32px;
+    padding: 5px 0 0 32px;
+    border-block: 1px solid var(--panel-edge);
+    background: var(--panel);
   }
   /* Seuls les jeux défilent : le bouton Agrandir reste à côté, sans les recouvrir. */
   .thumbs {
     flex: 1;
     min-width: 0;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 14px;
     overflow-x: auto;
     margin-left: 8px;
@@ -227,8 +233,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 0 16px;
-    padding: 0 32px 6px 0;
+    padding: 0 24px 12px 0;
     font-size: 13px;
   }
   .thumb,
@@ -242,18 +249,29 @@
     position: relative;
     box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
   }
-  .thumb[aria-pressed="true"] {
-    box-shadow: 0 0 0 3px #fff, 0 10px 24px rgb(0 0 0 / 0.5);
+  /* Le cadre est dans la jaquette : autour, il la rendrait plus grande que ses voisines et que « Agrandir ». */
+  .thumb[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid #fff;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px var(--bg);
   }
   .grow {
     display: grid;
     place-content: center;
     justify-items: center;
     gap: 8px;
-    border: 1px solid rgb(255 255 255 / 0.45);
-    background: rgb(10 12 16 / 0.85);
+    /* Au même niveau que les jaquettes, que leur liste défile ou non. */
+    margin-top: 8px;
+    background: #2f3643;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
     font-size: 12px;
     font-weight: 600;
+  }
+  .grow:hover {
+    background: #414a5b;
   }
   .empty {
     padding: 12px;

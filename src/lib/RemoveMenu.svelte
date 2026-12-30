@@ -68,7 +68,7 @@
     text-align: left;
   }
   button:hover {
-    background: #262b35;
+    background: var(--panel-edge);
   }
   .restore {
     margin-top: 6px;

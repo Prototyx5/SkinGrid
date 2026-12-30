@@ -54,7 +54,7 @@
     padding: 26px;
     border: 1px solid #3a404c;
     border-radius: 20px;
-    background: #12151b;
+    background: var(--panel);
     color: var(--text);
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
   }
@@ -83,7 +83,7 @@
     padding: 10px 14px;
   }
   li + li {
-    border-top: 1px solid #262b35;
+    border-top: 1px solid var(--panel-edge);
   }
   .warning {
     display: flex;

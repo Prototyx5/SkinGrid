@@ -268,7 +268,9 @@ export const en = {
     later: "Later",
     check: "Check for updates",
     checking: "Checking…",
-    upToDate: "up to date",
+    upToDate: (time: string) => `up to date (checked at ${time})`,
+    latest: "SkinGrid is up to date",
+    failed: "The search failed.",
     help: "Download the new SkinGrid.exe and use it instead of the old one. Your settings and keys are kept.",
   },
 

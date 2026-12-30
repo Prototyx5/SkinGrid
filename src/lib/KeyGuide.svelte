@@ -106,7 +106,7 @@
     padding: 0;
     border: 1px solid #3a404c;
     border-radius: 20px;
-    background: #12151b;
+    background: var(--panel);
     color: var(--text);
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
   }

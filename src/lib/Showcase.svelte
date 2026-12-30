@@ -339,21 +339,18 @@
     onresize={resize}
   >
     {#snippet controls()}
-      <label class="changes">
-        {t.library.changes}
-        <select bind:value={changes}>
-          <option value="all">{t.library.all}</option>
-          <option value="none">{t.library.unchanged}</option>
-          {#each SLOTS as slot (slot)}<option value={slot}>{t.library.without[slot]}</option>{/each}
-        </select>
-      </label>
+      <select bind:value={changes} aria-label={t.library.changes}>
+        <option value="all">{t.library.all}</option>
+        <option value="none">{t.library.unchanged}</option>
+        {#each SLOTS as slot (slot)}<option value={slot}>{t.library.without[slot]}</option>{/each}
+      </select>
       <Switch bind:checked={onlyCovered} label={t.library.onlyCovered} />
       {#if changes !== "all" && customs.error}<span role="alert">{customs.error}</span>{/if}
       {#if coverage.error}
         <span role="alert">{coverage.error}</span>
         <button class="pill" onclick={checkCoverage}><Icon name="refresh" />{t.retry}</button>
       {:else if coverage.remaining}
-        <span role="status">{t.library.toCheck(i18n.number(coverage.remaining))}</span>
+        <span class="to-check" role="status">{t.library.toCheck(i18n.number(coverage.remaining))}</span>
       {/if}
     {/snippet}
     {#snippet empty()}
@@ -560,7 +557,7 @@
     position: relative;
     height: 100vh;
     display: grid;
-    grid-template: "header" 76px "strip" 130px "main" minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: "header" 76px "strip" 144px "main" minmax(0, 1fr) / minmax(0, 1fr);
     overflow: hidden;
   }
   .showcase.wide {
@@ -601,8 +598,7 @@
     z-index: 1;
     background: linear-gradient(
       90deg,
-      rgb(10 12 16 / 0.72) 0,
-      rgb(10 12 16 / 0.7) calc(var(--library) - 30px),
+      rgb(10 12 16 / 0.6) calc(var(--library) - 30px),
       rgb(10 12 16 / 0.4) calc(var(--library) + 140px),
       rgb(10 12 16 / 0) calc(var(--library) + 480px)
     );
@@ -633,7 +629,7 @@
   }
   header label:focus-within {
     outline: 2px solid #fff;
-    outline-offset: 3px;
+    outline-offset: -2px;
   }
   header input {
     flex: 1;
@@ -654,8 +650,9 @@
     margin-left: auto;
   }
 
-  /* Dans la marge de la partie droite, pour ne pas couvrir la barre de défilement de la liste. */
+  /* À cheval sur le bord de la liste, qui garde sa barre de défilement à distance. */
   .splitter {
+    margin-left: -8px;
     grid-area: main;
     justify-self: start;
     z-index: 1;
@@ -714,15 +711,11 @@
     border-color: var(--done);
     color: var(--done);
   }
-  .changes {
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 14px;
-  }
+  /* Le menu et l'interrupteur partagent une ligne. L'interrupteur passe dessous si la liste devient trop étroite. */
   select {
+    flex: 1 1 200px;
     min-width: 0;
+    max-width: 320px;
     height: 44px;
     padding: 0 12px;
     border: 1px solid rgb(255 255 255 / 0.45);
@@ -730,8 +723,22 @@
     background: #1a1d24;
     color: inherit;
     font: inherit;
+    font-size: 14px;
     font-weight: 600;
+    text-overflow: ellipsis;
     cursor: pointer;
+  }
+  /* Posé sur le bas de la liste : les jeux ne descendent pas pendant la recherche. */
+  .to-check {
+    position: absolute;
+    z-index: 1;
+    inset: auto 0 16px;
+    width: fit-content;
+    margin: auto;
+    padding: 7px 14px;
+    border: 1px solid #3a404c;
+    border-radius: 18px;
+    background: var(--panel);
   }
   .toasts {
     z-index: 4;
@@ -750,7 +757,7 @@
     padding: 14px 16px 14px 20px;
     border: 1px solid #3a404c;
     border-radius: 16px;
-    background: #12151b;
+    background: var(--panel);
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
     font-size: 14px;
   }

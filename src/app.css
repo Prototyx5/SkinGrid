@@ -7,6 +7,8 @@
   --danger: #ffaaa3;
   --done: #7fdc9b;
   --link: #9cbfff;
+  --panel: #12151b;
+  --panel-edge: #262b35;
   font: 15px/1.45 "Sora Variable", "Segoe UI", sans-serif;
   background: var(--bg);
   color: var(--text);
@@ -24,6 +26,8 @@ button { padding: 0; border: 0; background: none; color: inherit; font: inherit;
 button:disabled { opacity: 0.55; cursor: default; }
 input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+/* Sur un champ, le contour prend la place du bord : un espace entre les deux ferait un double cadre. */
+form input:focus-visible { outline-offset: -2px; }
 
 .pill {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;

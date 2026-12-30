@@ -50,7 +50,7 @@
     z-index: 3;
     border: 1px solid #3a404c;
     border-radius: 14px;
-    background: #12151b;
+    background: var(--panel);
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
   }
 </style>

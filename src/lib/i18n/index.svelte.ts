@@ -13,6 +13,7 @@ export const languages: { id: Language; name: string }[] = [
 class I18n {
   #language = $state<Language>("en");
   readonly t = $derived(dictionaries[this.#language]);
+  readonly #time = $derived(new Intl.DateTimeFormat(this.#language, { timeStyle: "short" }));
   readonly #number = $derived(new Intl.NumberFormat(this.#language));
 
   get language() {
@@ -23,6 +24,7 @@ class I18n {
     document.documentElement.lang = language;
   }
 
+  time = (value: Date) => this.#time.format(value);
   number = (value: number) => this.#number.format(value);
 }
 

@@ -72,6 +72,11 @@
     onsaved(result, setup.steam_id !== before);
   }
 
+  /** Le bouton de recherche laisse sa place : le focus passe à celui qui le remplace. */
+  function found(button: HTMLElement) {
+    if (updates.answered) button.focus();
+  }
+
   onMount(() => {
     dialog.showModal();
     attempt(async () => {
@@ -125,24 +130,33 @@
           <Icon name="info" />
           <span>
             {i18n.t.update.title}
-            <small role="status">
-              {#await getVersion() then version}{version}{/await}{#if updates.checked && !updates.available && !updates.error}, {i18n.t.update.upToDate}{/if}
+            <small>
+              {#await getVersion() then version}{version}{/await}{#if updates.checked && !updates.available && !updates.error}, {i18n.t.update.upToDate(i18n.time(updates.checked))}{/if}
             </small>
           </span>
         </h3>
         {#if updates.available}
-          <p>{i18n.t.update.available(updates.available.version)}</p>
-          <small>{i18n.t.update.help}</small>
-          <button class="pill primary" onclick={() => attempt(() => openLink(updates.available!.url))}>
+          <div class={["found", { fresh: updates.answered }]} role="status">
+            <p>{i18n.t.update.available(updates.available.version)}</p>
+            <small>{i18n.t.update.help}</small>
+          </div>
+          <button class="pill primary" {@attach found} onclick={() => attempt(() => openLink(updates.available!.url))}>
             <Icon name="external" />{i18n.t.update.download}
           </button>
         {:else}
-          {#if updates.error}<p role="alert">{updates.error}</p>{/if}
-          <button class="pill" disabled={updates.checking} aria-busy={updates.checking} onclick={() => updates.check()}>
-            <Icon name={updates.checking ? "spinner" : "refresh"} />{updates.checking
-              ? i18n.t.update.checking
-              : i18n.t.update.check}
+          <!-- Le résultat s'affiche là où la personne vient de cliquer. Le bouton garde sa largeur et le focus. -->
+          <button
+            class={["pill", "check", { fresh: updates.answered }]}
+            aria-disabled={updates.checking}
+            aria-busy={updates.checking}
+            onclick={() => updates.search()}
+          >
+            {#if updates.checking}<Icon name="spinner" />{i18n.t.update.checking}
+            {:else if updates.answered}<Icon name="check" />{i18n.t.update.latest}
+            {:else}<Icon name="refresh" />{i18n.t.update.check}{/if}
           </button>
+          <p class="hidden-text" role="status">{updates.answered ? i18n.t.update.latest : ""}</p>
+          {#if updates.error}<p role="alert">{i18n.t.update.failed} {updates.error}</p>{/if}
         {/if}
       </div>
     </section>
@@ -206,9 +220,9 @@
   .cards > :global(section) {
     min-width: 0;
     padding: 24px 28px;
-    border: 1px solid #262b35;
+    border: 1px solid var(--panel-edge);
     border-radius: 20px;
-    background: #12151b;
+    background: var(--panel);
   }
   .cards :global(h3) {
     display: flex;
@@ -240,7 +254,7 @@
     will-change: transform;
   }
   .other > div + div {
-    border-top: 1px solid #262b35;
+    border-top: 1px solid var(--panel-edge);
   }
   .other h3 {
     align-items: flex-start;
@@ -263,6 +277,29 @@
   }
   .other p {
     font-size: 14px;
+  }
+  .found {
+    display: grid;
+    gap: 6px;
+  }
+  .check {
+    min-width: 240px;
+  }
+  .check.fresh,
+  .check.fresh:hover {
+    border-color: var(--done);
+    color: var(--done);
+  }
+  .fresh {
+    animation-name: answer;
+    animation-duration: 350ms;
+    animation-timing-function: ease-out;
+  }
+  @keyframes answer {
+    from {
+      scale: 0.94;
+      opacity: 0.3;
+    }
   }
   /* Fenêtre étroite : les images prennent toute la largeur, le reste passe dessous sur une ligne. */
   @media (max-width: 1180px) {
