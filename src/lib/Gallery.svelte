@@ -112,7 +112,7 @@
   aria-busy={list.loading}
   data-tour="results"
 >
-  {#if inSteam && !listed}
+  {#if inSteam && listed === undefined}
     <div class="tile" style:aspect-ratio={slot.ratio}>
       <button
         class="pick"
