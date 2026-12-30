@@ -116,16 +116,19 @@
       </div>
 
       <div>
-        <h3><Icon name="play" />{t.tour}<small>{t.tourTime}</small></h3>
+        <h3><Icon name="play" /><span>{t.tour}<small>{t.tourTime}</small></span></h3>
         <button class="pill" onclick={() => leave(ontour)}><Icon name="next" />{t.startTour}</button>
       </div>
 
       <div>
         <h3>
-          <Icon name="info" />{i18n.t.update.title}
-          <small role="status">
-            {#await getVersion() then version}{version}{/await}{#if updates.checked && !updates.available && !updates.error}, {i18n.t.update.upToDate}{/if}
-          </small>
+          <Icon name="info" />
+          <span>
+            {i18n.t.update.title}
+            <small role="status">
+              {#await getVersion() then version}{version}{/await}{#if updates.checked && !updates.available && !updates.error}, {i18n.t.update.upToDate}{/if}
+            </small>
+          </span>
         </h3>
         {#if updates.available}
           <p>{i18n.t.update.available(updates.available.version)}</p>
@@ -240,9 +243,22 @@
     border-top: 1px solid #262b35;
   }
   .other h3 {
+    align-items: flex-start;
     font-size: 16px;
   }
+  .other h3 :global(svg) {
+    /* Au milieu de la première ligne, même si la précision passe dessous. */
+    margin-top: 3px;
+  }
+  /* Le titre et sa précision sont posés sur la même ligne de base. */
+  .other h3 span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+  }
   .other h3 small {
+    font-size: 14px;
     font-weight: 400;
   }
   .other p {

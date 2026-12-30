@@ -52,6 +52,9 @@
 {/snippet}
 
 <svg viewBox="0 0 480 244" class={["animated", scene, { paused, still }]} aria-hidden="true">
+  <!-- Durée de l'étape, comme sur une vidéo : la barre se remplit pendant une boucle. -->
+  <rect x="16" y="5" width="448" height="4" rx="2" fill="#fff" opacity="0.25" />
+  <rect x="16" y="5" width="448" height="4" rx="2" fill="#fff" class="progress" />
   {#if scene === "signIn"}
     {@render browser(site)}
     <circle cx="240" cy="104" r="24" fill="#2b313d" />
@@ -73,8 +76,8 @@
     {@render button(150, 190, 120, t.register)}
     {@render cursor()}
   {:else if scene === "phone"}
-    <rect x="170" y="12" width="140" height="250" rx="20" fill="#1a1d24" stroke="#4b5361" stroke-width="2" />
-    <rect x="220" y="22" width="40" height="6" rx="3" fill="#4b5361" />
+    <rect x="170" y="18" width="140" height="250" rx="20" fill="#1a1d24" stroke="#4b5361" stroke-width="2" />
+    <rect x="220" y="28" width="40" height="6" rx="3" fill="#4b5361" />
     <text x="240" y="54" class="label center">Steam</text>
     <g class="card">
       <rect x="182" y="72" width="116" height="106" rx="12" fill="#2b313d" />
@@ -165,17 +168,25 @@
   }
 
   /* Tous les mouvements partagent la même durée : chaque dessin est une petite boucle. */
-  svg :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys) {
+  svg :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys, .progress) {
     /* Propriétés séparées : la compilation perd la durée d'un `animation` sans nom. */
     animation-duration: 5.5s;
     animation-timing-function: ease-in-out;
     animation-iteration-count: infinite;
   }
-  .paused :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys) {
+  .paused :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys, .progress) {
     animation-play-state: paused !important;
   }
-  .still :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys) {
+  .still :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys, .progress) {
     animation-name: none !important;
+  }
+  svg .progress {
+    animation-name: progress;
+    animation-timing-function: linear;
+  }
+  @keyframes progress {
+    from { clip-path: inset(0 100% 0 0 round 2px); }
+    to { clip-path: inset(0 0 0 0 round 2px); }
   }
   .ring {
     fill: none;

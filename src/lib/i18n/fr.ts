@@ -151,7 +151,7 @@ export const fr: typeof en = {
     noImages: "Aucune image pour l'instant. Celles que vous appliquez à vos jeux apparaîtront ici.",
     close: "Fermer les réglages",
     tour: "Visite guidée",
-    tourTime: "une minute",
+    tourTime: "Dure environ 1 minute",
     startTour: "Lancer la visite",
     connection: "Compte et clés",
     unsaved: "Vos changements ne sont pas enregistrés.",

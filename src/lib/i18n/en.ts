@@ -152,7 +152,7 @@ export const en = {
     noImages: "No images yet. The ones you apply to your games will show up here.",
     close: "Close settings",
     tour: "Guided tour",
-    tourTime: "one minute",
+    tourTime: "Takes about 1 minute",
     startTour: "Start the tour",
     connection: "Account and keys",
     unsaved: "Your changes aren't saved.",
