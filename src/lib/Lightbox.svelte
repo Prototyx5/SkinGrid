@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
+  import { fade } from "svelte/transition";
   import type { GridImage } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
@@ -8,16 +9,23 @@
   import Media from "./Media.svelte";
 
   interface Props {
+    game: string;
+    /** Nom du type d'image. */
+    slot: string;
+    /** Forme habituelle de ce type, pour les images dont la taille n'est pas connue. */
+    ratio: string;
     images: GridImage[];
     start: number;
     chosenId?: number;
     onchoose: (image: GridImage) => void;
     onclose: () => void;
   }
-  let { images, start, chosenId, onchoose, onclose }: Props = $props();
+  let { game, slot, ratio, images, start, chosenId, onchoose, onclose }: Props = $props();
 
   const t = $derived(i18n.t.viewer);
   let dialog: HTMLDialogElement;
+  let width = $state(0);
+  let height = $state(0);
   let index = $state(untrack(() => start));
   /** Dernier sens de déplacement : la personne continue le plus souvent dans le même. */
   let forward = $state(true);
@@ -42,6 +50,60 @@
     return [...new Set([index, ...useful, ...kept])].sort((a, b) => a - b).map((place) => images[place]);
   });
 
+  /** Agrandit l'image autant que la place entre le titre et la barre le permet. */
+  function size({ width: w, height: h }: GridImage) {
+    const [x, y] = ratio.split("/").map(Number);
+    const shape = w && h ? w / h : x / y;
+    const wide = Math.min(width * 0.72, Math.max(height - 216, 0) * shape);
+    return { width: Math.round(wide), height: Math.round(wide / shape) };
+  }
+
+  /**
+   * Image affichée au centre, et deux voisines plus petites de chaque côté. Celles d'après sont déjà
+   * dans la page, transparentes : elles glissent à leur place au lieu d'apparaître d'un coup.
+   */
+  const cards = $derived.by(() => {
+    const row = [{ image, place: index, distance: 0, scale: 1, x: 0, ...size(image) }];
+    for (const side of [-1, 1]) {
+      let edge = row[0].width / 2;
+      for (const distance of [1, 2, 3]) {
+        const place = index + side * distance;
+        if (!images[place]) break;
+        const box = size(images[place]);
+        const scale = distance === 1 ? 0.78 : 0.7;
+        const half = (box.width * scale) / 2;
+        const gap = Math.min(56, width * 0.03);
+        row.push({ image: images[place], place, distance, scale, x: side * (edge + gap + half), ...box });
+        edge += gap + 2 * half;
+      }
+    }
+    return row
+      .sort((a, b) => a.place - b.place)
+      // Une voisine animée garde sa vignette : seule l'image du centre tourne en grand.
+      .map((card) => ({ ...card, sharp: ready.has(card.image.id) && (card.distance === 0 || !isVideo(card.image.thumb)) }));
+  });
+
+  /**
+   * Les couleurs de la vignette, très floues, éclairent le fond. Le flou est fait une fois, sur une
+   * toute petite image agrandie ensuite : un flou de la taille de la fenêtre coûterait à chaque pas.
+   */
+  function paint(canvas: HTMLCanvasElement) {
+    const thumb = canvas.parentElement?.querySelector<HTMLImageElement | HTMLVideoElement>(".current .thumb > *");
+    if (!thumb) return;
+    const draw = () => {
+      const context = canvas.getContext("2d");
+      if (!context) return;
+      const { width, height } = canvas;
+      context.filter = `blur(${width / 12}px)`;
+      // L'image dépasse du cadre, sinon ses bords s'effacent dans le flou.
+      context.drawImage(thumb, -width / 4, -height / 4, width * 1.5, height * 1.5);
+    };
+    if (thumb instanceof HTMLVideoElement ? thumb.readyState >= 2 : thumb.complete && thumb.naturalWidth) return draw();
+    const event = thumb instanceof HTMLVideoElement ? "loadeddata" : "load";
+    thumb.addEventListener(event, draw, { once: true });
+    return () => thumb.removeEventListener(event, draw);
+  }
+
   function move(step: number) {
     const next = index + step;
     if (next < 0 || next >= images.length) return;
@@ -52,13 +114,13 @@
     index = next;
   }
 
-  /** L'image retirée de la page devra être rechargée, même si le navigateur l'a encore en mémoire. */
-  function forget(id: number) {
-    return () => {
-      ready.delete(id);
-      failed.delete(id);
-    };
-  }
+  // Une image retirée de la page devra être rechargée, même si le navigateur l'a encore en mémoire.
+  $effect(() => {
+    const ids = new Set(loaded.map(({ id }) => id));
+    untrack(() => {
+      for (const set of [ready, failed]) for (const id of set) if (!ids.has(id)) set.delete(id);
+    });
+  });
 
   function keydown(event: KeyboardEvent) {
     if (event.key === "ArrowLeft") move(-1);
@@ -68,43 +130,66 @@
   onMount(() => dialog.showModal());
 </script>
 
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydown={keydown} />
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Échap ferme déjà la fenêtre) -->
 <dialog
   bind:this={dialog}
   {onclose}
-  onkeydown={keydown}
   onclick={(event) => event.target === event.currentTarget && dialog.close()}
   aria-label={t.title}
 >
+  {#key image.id}
+    <canvas class="glow" width="96" height="60" aria-hidden="true" transition:fade={{ duration: 300 }} {@attach paint}></canvas>
+  {/key}
   <div class="stage">
-    <!-- La vignette, déjà chargée par la liste, tient la place de l'image en attendant. -->
-    {#if status === "loading"}
-      {#key image.id}<div class="thumb"><Media src={image.thumb} /></div>{/key}
-    {/if}
-    {#each loaded as each (`${each.id} ${retries.get(each.id)}`)}
-      <img
-        class={{ shown: each === image && status === "ready" }}
-        src={each.url}
-        alt={each === image ? t.position(index + 1, images.length) : ""}
-        aria-hidden={each !== image}
-        onload={() => ready.add(each.id)}
-        onerror={() => failed.add(each.id)}
-        {@attach () => forget(each.id)}
-      />
+    {#each cards as card (card.image.id)}
+      <!-- Le clavier et les lecteurs d'écran passent par les flèches de la barre. -->
+      <button
+        class={["card", { current: card.distance === 0, away: card.distance === 3 }]}
+        style:width="{card.width}px"
+        style:height="{card.height}px"
+        style:transform="translate({Math.round((width - card.width) / 2 + card.x)}px, {Math.round((height - 48 - card.height) / 2)}px) scale({card.scale})"
+        style:z-index={3 - card.distance}
+        tabindex="-1"
+        aria-hidden={card.distance > 0}
+        aria-label={t.position(card.place + 1, images.length)}
+        onmousedown={(event) => event.preventDefault()}
+        onclick={() => move(card.place - index)}
+      >
+        <!-- La vignette, déjà chargée par la liste, tient la place de l'image en attendant. -->
+        <span class={["thumb", { hidden: card.sharp }]}><Media src={card.image.thumb} /></span>
+        {#if loaded.includes(card.image)}
+          {#key retries.get(card.image.id)}
+            <img
+              class={{ full: true, hidden: !card.sharp }}
+              src={card.image.url}
+              alt=""
+              onload={() => ready.add(card.image.id)}
+              onerror={() => failed.add(card.image.id)}
+            />
+          {/key}
+        {/if}
+      </button>
     {/each}
-    {#if status === "loading"}<p class="wait" role="status"><Icon name="spinner" />{t.loading}</p>{/if}
-    {#if status === "failed"}<p role="alert">{t.failed}</p>{/if}
   </div>
+  <h2>{game}</h2>
+  <button class="pill icon close" onclick={() => dialog.close()} aria-label={i18n.t.close} title={i18n.t.close}><Icon name="close" /></button>
+  {#if status === "loading"}<p class="wait" role="status"><Icon name="spinner" />{t.loading}</p>{/if}
+  {#if status === "failed"}<p class="wait" role="alert"><Icon name="warning" />{t.failed}</p>{/if}
   <div class="bar">
-    <button class="pill" aria-disabled={index === 0} onclick={() => move(-1)} aria-label={t.previous} title={t.previous}>
+    <button class="pill icon" aria-disabled={index === 0} onclick={() => move(-1)} aria-label={t.previous} title={t.previous}>
       <Icon name="previous" />
     </button>
-    <button class="pill" aria-disabled={index === images.length - 1} onclick={() => move(1)} aria-label={t.next} title={t.next}>
+    <p class="count">{index + 1} / {images.length}</p>
+    <!-- svelte-ignore a11y_autofocus (sans lui, le focus irait à une image du carrousel, qui peut quitter la page) -->
+    <button class="pill icon" autofocus aria-disabled={index === images.length - 1} onclick={() => move(1)} aria-label={t.next} title={t.next}>
       <Icon name="next" />
     </button>
-    <p title={image.author?.name}>
-      {index + 1} / {images.length}{#if image.width}, {image.width} × {image.height}{/if}{#if image.author?.name}{t.author(image.author.name)}{/if}
-    </p>
+    <div class="about">
+      {#if image.author?.name}<p class="author" title={image.author.name}>{image.author.name}</p>{/if}
+      <p>{slot}{#if image.width}, {image.width} × {image.height}{/if}</p>
+    </div>
     <button
       class="pill primary choose"
       disabled={image.id === chosenId}
@@ -113,7 +198,6 @@
         dialog.close();
       }}><Icon name={image.id === chosenId ? "check" : "add"} />{image.id === chosenId ? t.chosen : t.choose}</button
     >
-    <button class="pill" onclick={() => dialog.close()}><Icon name="close" />{i18n.t.close}</button>
   </div>
 </dialog>
 
@@ -124,48 +208,100 @@
     max-width: none;
     max-height: none;
     margin: 0;
-    padding: 24px;
+    padding: 0;
     border: 0;
-    background: rgb(10 12 16 / 0.94);
+    overflow: hidden;
+    background: var(--bg);
     color: var(--text);
   }
-  dialog[open] {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-  }
+  /* Les éléments posés sur la scène laissent passer les clics vers le fond, qui ferme la vue. */
+  .glow,
   .stage {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    place-items: center;
+    position: absolute;
+    inset: 0;
     pointer-events: none;
   }
-  .stage > :global(*) {
-    grid-area: 1 / 1;
+  /* La scène garde pour elle l'ordre de ses images : leurs ombres restent derrière la barre. */
+  .stage {
+    isolation: isolate;
+    overflow: clip;
   }
-  img,
-  .thumb,
-  .thumb > :global(*) {
+  .glow {
     width: 100%;
     height: 100%;
-    min-height: 0;
+    opacity: 0.38;
+  }
+  .card {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    border-radius: 16px;
+    box-shadow: 0 30px 80px rgb(0 0 0 / 0.5);
+    pointer-events: auto;
+    transition:
+      transform 0.32s cubic-bezier(0.2, 0.7, 0.2, 1),
+      filter 0.32s,
+      opacity 0.32s;
+  }
+  .card:not(.current) {
+    filter: brightness(0.45);
+  }
+  .card:not(.current):hover {
+    filter: brightness(0.7);
+  }
+  .current {
+    cursor: default;
+  }
+  .away {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .full,
+  .thumb,
+  .thumb > :global(*) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     object-fit: contain;
   }
   /* Cachée plutôt que transparente : une image animée ne tourne pas pour rien. */
-  img:not(.shown) {
+  .hidden {
     visibility: hidden;
   }
+  h2,
+  .close {
+    position: absolute;
+    top: 24px;
+  }
+  h2 {
+    left: 32px;
+    max-width: calc(100% - 160px);
+    overflow: hidden;
+    font-size: 18px;
+    line-height: 44px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .close {
+    right: 32px;
+  }
   .wait {
-    align-self: end;
+    position: absolute;
+    z-index: 4;
+    bottom: 148px;
+    left: 50%;
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 12px;
-    padding: 6px 14px;
-    border-radius: 18px;
-    background: rgb(10 12 16 / 0.8);
+    padding: 8px 16px;
+    border-radius: 19px;
+    background: rgb(10 12 16 / 0.85);
     font-size: 14px;
+    translate: -50%;
+    pointer-events: none;
     /* Une image presque prête ne fait pas clignoter ce message. */
     animation-name: appear;
     animation-duration: 0.15s;
@@ -179,31 +315,61 @@
   }
   /* Le texte prend la place qui reste : les boutons ne bougent pas avec la longueur du pseudo. */
   .bar {
+    position: absolute;
+    bottom: 32px;
+    left: calc(50% - 360px);
     display: flex;
     align-items: center;
-    gap: 12px;
-    width: min(860px, 100%);
-    margin: 0 auto;
+    width: 720px;
+    height: 72px;
+    padding: 0 13px;
+    border: 1px solid rgb(255 255 255 / 0.14);
+    border-radius: 36px;
+    background: rgb(18 21 27 / 0.9);
   }
   .bar .pill {
     flex: none;
   }
+  .bar .icon {
+    border-color: transparent;
+    background: rgb(255 255 255 / 0.08);
+  }
+  .bar .icon:not([aria-disabled="true"]):hover {
+    background: rgb(255 255 255 / 0.16);
+  }
   /* Le bouton garde le focus au bout de la liste : les flèches du clavier marchent toujours. */
-  .bar [aria-disabled="true"] {
+  .bar .icon[aria-disabled="true"] {
     opacity: 0.45;
   }
-  .bar p {
+  .count {
+    flex: none;
+    width: 96px;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .about {
     flex: 1;
     min-width: 0;
+    margin: 0 20px;
+    padding-left: 20px;
+    border-left: 1px solid rgb(255 255 255 / 0.14);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .about p {
     overflow: hidden;
-    text-align: center;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 14px;
-    font-variant-numeric: tabular-nums;
+  }
+  .about .author {
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
   }
   /* « Choisir » et « Déjà choisie » occupent la même place. */
   .choose {
-    min-width: 176px;
+    width: 176px;
   }
 </style>

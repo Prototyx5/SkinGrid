@@ -133,7 +133,6 @@ export const en = {
     failed: "Couldn't load the image",
     previous: "Previous image",
     next: "Next image",
-    author: (name: string) => `, by ${name}`,
     choose: "Choose",
     chosen: "Already chosen",
   },

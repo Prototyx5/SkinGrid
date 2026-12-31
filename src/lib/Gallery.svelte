@@ -272,6 +272,9 @@
 {/if}
 {#if zoomed !== undefined}
   <Lightbox
+    game={game.name}
+    slot={i18n.t.slots[slot.id]}
+    ratio={slot.ratio}
     images={list.images}
     start={zoomed}
     chosenId={chosen[slot.id]?.id}
