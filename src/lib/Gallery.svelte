@@ -1,6 +1,18 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
-  import { errorMessage, importImage, isImported, SLOTS, type Filters, type Game, type GridImage, type Slot } from "./api";
+  import {
+    errorMessage,
+    hasStyle,
+    importImage,
+    isImported,
+    SLOTS,
+    STYLES,
+    type Filters,
+    type Game,
+    type GridImage,
+    type Slot,
+  } from "./api";
+  import ActiveFilters from "./ActiveFilters.svelte";
   import type { Source } from "./crop";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
@@ -9,8 +21,8 @@
   import Lightbox from "./Lightbox.svelte";
   import { isVideo } from "./media";
   import Media from "./Media.svelte";
-  import { readFlag, writeFlag } from "./preferences";
-  import { SlotImages } from "./slot-images.svelte";
+  import { readChoice, readChoices, readFlag, writeChoice, writeChoices, writeFlag } from "./preferences";
+  import { SlotImages, SORTS } from "./slot-images.svelte";
 
   interface Props {
     game: Game;
@@ -50,6 +62,13 @@
     large = value;
     writeFlag("large_images", value);
   }
+
+  let styles = $state(readChoices("styles", STYLES));
+  let sort = $state(readChoice("sort", SORTS));
+  $effect(() => {
+    writeChoices("styles", styles);
+    writeChoice("sort", sort);
+  });
 
   let zoomed = $state<number>();
   /** Onglet demandé par la personne. Il cède la place s'il est vide. */
@@ -100,7 +119,19 @@
 
   $effect(() => {
     const current = $state.snapshot(filters);
-    untrack(() => slots.forEach(({ list }) => list.restart(current)));
+    const wantedStyles = $state.snapshot(styles);
+    untrack(() =>
+      slots.forEach(({ id, list }) => list.show(current, wantedStyles.filter((style) => hasStyle(id, style)))),
+    );
+  });
+
+  // Seul l'onglet ouvert est trié : un tri demande toutes les pages de la liste.
+  $effect(() => list.sortBy(sort));
+
+  let results: HTMLElement;
+  $effect(() => {
+    void sort;
+    results.scrollTop = 0;
   });
 </script>
 
@@ -132,7 +163,7 @@
     <Icon name={importing ? "spinner" : "folder"} /><span class="optional">{t.import}</span>
   </button>
   <div class="view" data-tour="filters">
-    <div class="filters"><ImageFilters bind:filters /></div>
+    <div class="filters"><ImageFilters bind:filters bind:styles bind:sort slot={slot.id} /></div>
     <div class="tabs sizes" role="group" aria-label={t.size}>
       <button aria-pressed={!large} aria-label={t.small} title={t.small} onclick={() => resize(false)}>
         <Icon name="small" />
@@ -144,10 +175,12 @@
   </div>
 </div>
 
+<ActiveFilters bind:filters bind:styles slot={slot.id} />
 {#if importError}<p class="import" role="alert">{importError}</p>{/if}
 
 <section
   class="results"
+  bind:this={results}
   style:--tile={large ? slot.large : slot.small}
   aria-label={t.list}
   aria-busy={list.loading}
@@ -269,10 +302,6 @@
     /* Le panneau des filtres passe au-dessus des images. */
     position: relative;
     z-index: 1;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px 8px;
   }
   /* Les filtres et la taille passent à la ligne ensemble quand la place manque. */
   .view {

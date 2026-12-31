@@ -762,17 +762,6 @@
     flex: 1 1 200px;
     min-width: 0;
     max-width: 320px;
-    height: 44px;
-    padding: 0 12px;
-    border: 1px solid rgb(255 255 255 / 0.45);
-    border-radius: 22px;
-    background: #1a1d24;
-    color: inherit;
-    font: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    text-overflow: ellipsis;
-    cursor: pointer;
   }
   /* Posé sur le bas de la liste : les jeux ne descendent pas pendant la recherche. */
   .to-check {

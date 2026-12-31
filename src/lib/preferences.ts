@@ -21,4 +21,12 @@ export function readChoice<T extends string>(name: string, choices: readonly T[]
   return choices.find((choice) => choice === saved) ?? choices[0];
 }
 
+/** Liste de choix. Une valeur inconnue est ignorée. */
+export function readChoices<T extends string>(name: string, choices: readonly T[]): T[] {
+  const saved = localStorage.getItem(name)?.split(",") ?? [];
+  return choices.filter((choice) => saved.includes(choice));
+}
+
+export const writeChoices = (name: string, values: string[]) => localStorage.setItem(name, values.join(","));
+
 export const writeChoice = (name: string, value: string) => localStorage.setItem(name, value);

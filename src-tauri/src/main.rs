@@ -13,7 +13,7 @@ use steam_core::{
     api::{self, Game, SteamApi, StoreImages},
     family::{self, FamilyGame},
     secrets::{self, Secret},
-    steamgriddb::{Filters, ImagePage, Slot, SteamGridDb},
+    steamgriddb::{Filters, ImagePage, Slot, SteamGridDb, Style},
     Error, Language, Result,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -169,9 +169,15 @@ async fn games_with_images(app_ids: Vec<u32>, filters: Filters) -> Result<Vec<u3
 }
 
 #[tauri::command]
-async fn list_images(app_id: u32, slot: Slot, filters: Filters, page: u32) -> Result<ImagePage> {
+async fn list_images(
+    app_id: u32,
+    slot: Slot,
+    filters: Filters,
+    styles: Vec<Style>,
+    page: u32,
+) -> Result<ImagePage> {
     let key = secrets::load(Secret::SteamGridDb)?.ok_or(Error::MissingGridKey)?;
-    steamgriddb(&key)?.images(app_id, slot, filters, page).await
+    steamgriddb(&key)?.images(app_id, slot, filters, &styles, page).await
 }
 
 /// Vrai tant que fermer la fenêtre ferait perdre quelque chose. L'interface le tient à jour.

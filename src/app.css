@@ -49,6 +49,13 @@ form input:focus-visible { outline-offset: -2px; }
 .pill.icon { width: 44px; padding: 0; }
 .pill.small { height: 36px; padding: 0 14px; }
 .pill[aria-disabled="true"] { cursor: default; }
+select {
+  height: 44px; padding: 0 12px;
+  border: 1px solid rgb(255 255 255 / 0.45); border-radius: 22px;
+  background: #1a1d24; color: inherit;
+  font: inherit; font-size: 14px; font-weight: 600;
+  text-overflow: ellipsis; cursor: pointer;
+}
 .help {
   position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px;
   border: 1px solid rgb(255 255 255 / 0.45); border-radius: 50%; background: rgb(10 12 16 / 0.55);

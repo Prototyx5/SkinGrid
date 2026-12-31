@@ -38,6 +38,14 @@ export interface Filters {
   animated: boolean;
 }
 
+/** Styles de SteamGridDB, dans l'ordre du site. `material` y est affiché « Minimal ». */
+export const STYLES = ["alternate", "white_logo", "no_logo", "blurred", "material"] as const;
+export type Style = (typeof STYLES)[number];
+
+/** Styles qui n'existent que pour les jaquettes : ils ne cachent aucune bannière. */
+const COVER_ONLY: readonly Style[] = ["white_logo", "no_logo"];
+export const hasStyle = (slot: Slot, style: Style) => slot !== "hero" || !COVER_ONLY.includes(style);
+
 export interface GridImage {
   id: number;
   url: string;
@@ -49,8 +57,9 @@ export interface GridImage {
   source?: { from: Source; crop?: Crop };
 }
 
-export const listImages = (appId: number, slot: Slot, filters: Filters, page: number) =>
-  invoke<{ images: GridImage[]; has_more: boolean }>("list_images", { appId, slot, filters, page });
+/** Sans style demandé, ils sont tous acceptés. */
+export const listImages = (appId: number, slot: Slot, filters: Filters, styles: Style[], page: number) =>
+  invoke<{ images: GridImage[]; has_more: boolean; pages: number }>("list_images", { appId, slot, filters, styles, page });
 
 /** Parmi ces jeux, ceux qui ont au moins une image avec ces filtres. */
 export const gamesWithImages = (appIds: number[], filters: Filters) =>

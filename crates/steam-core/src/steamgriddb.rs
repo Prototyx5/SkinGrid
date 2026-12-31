@@ -54,6 +54,30 @@ impl Filters {
     }
 }
 
+/// Styles d'image de SteamGridDB. Les bannières n'ont ni `WhiteLogo` ni `NoLogo`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Style {
+    Alternate,
+    Blurred,
+    WhiteLogo,
+    /// « Minimal » sur le site.
+    Material,
+    NoLogo,
+}
+
+impl Style {
+    fn name(self) -> &'static str {
+        match self {
+            Style::Alternate => "alternate",
+            Style::Blurred => "blurred",
+            Style::WhiteLogo => "white_logo",
+            Style::Material => "material",
+            Style::NoLogo => "no_logo",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Image {
     pub id: u64,
@@ -76,6 +100,8 @@ pub struct Author {
 pub struct ImagePage {
     pub images: Vec<Image>,
     pub has_more: bool,
+    /// Nombre total de pages, pour pouvoir les demander toutes.
+    pub pages: u64,
 }
 
 #[derive(Deserialize)]
@@ -139,19 +165,24 @@ impl SteamGridDb {
     }
 
     /// Images proposées pour un jeu Steam. La première page porte le numéro 0.
-    /// Un jeu inconnu de SteamGridDB donne une page vide.
+    /// Un jeu inconnu de SteamGridDB donne une page vide. Sans style demandé, ils sont tous acceptés.
     pub async fn images(
         &self,
         app_id: u32,
         slot: Slot,
         filters: Filters,
+        styles: &[Style],
         page: u32,
     ) -> Result<ImagePage> {
         let page_text = page.to_string();
+        let styles = styles.iter().map(|style| style.name()).collect::<Vec<_>>().join(",");
         let mut query = filters.query().to_vec();
         query.push(("page", &page_text));
         if let Some(dimensions) = slot.dimensions() {
             query.push(("dimensions", dimensions));
+        }
+        if !styles.is_empty() {
+            query.push(("styles", &styles));
         }
         let Some(body) = self.get(&format!("{}/steam/{app_id}", slot.endpoint()), &query).await?
         else {
@@ -159,6 +190,7 @@ impl SteamGridDb {
         };
         Ok(ImagePage {
             has_more: !body.data.is_empty() && (u64::from(page) + 1) * body.limit < body.total,
+            pages: body.total.div_ceil(body.limit.max(1)),
             images: read_images(body.data),
         })
     }
@@ -217,7 +249,7 @@ impl SteamGridDb {
     /// Vérifie la clé avec une recherche quelconque (Portal 2).
     pub async fn check_key(&self) -> Result<()> {
         let filters = Filters { nsfw_only: false, animated: false };
-        self.images(620, Slot::Hero, filters, 0).await.map(drop)
+        self.images(620, Slot::Hero, filters, &[], 0).await.map(drop)
     }
 }
 
@@ -231,14 +263,14 @@ mod tests {
     #[tokio::test]
     async fn filters_are_sent_to_the_api() {
         let cases = [
-            (Slot::Portrait, false, false, "/grids/steam/620?nsfw=false&types=static&page=0&dimensions=600x900%2C342x482%2C660x930 "),
-            (Slot::Landscape, true, false, "/grids/steam/620?nsfw=true&types=static&page=0&dimensions=460x215%2C920x430 "),
-            (Slot::Hero, false, true, "/heroes/steam/620?nsfw=false&types=static%2Canimated&page=0 "),
+            (Slot::Portrait, false, false, &[][..], "/grids/steam/620?nsfw=false&types=static&page=0&dimensions=600x900%2C342x482%2C660x930 "),
+            (Slot::Landscape, true, false, &[Style::Material, Style::NoLogo], "/grids/steam/620?nsfw=true&types=static&page=0&dimensions=460x215%2C920x430&styles=material%2Cno_logo "),
+            (Slot::Hero, false, true, &[Style::Blurred], "/heroes/steam/620?nsfw=false&types=static%2Canimated&page=0&styles=blurred "),
         ];
-        for (slot, nsfw_only, animated, expected) in cases {
+        for (slot, nsfw_only, animated, styles, expected) in cases {
             let (url, request) = serve("200 OK", r#"{"success":true,"data":[]}"#);
             let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
-            db.images(620, slot, Filters { nsfw_only, animated }, 0).await.unwrap();
+            db.images(620, slot, Filters { nsfw_only, animated }, styles, 0).await.unwrap();
             let request = request.join().unwrap();
             assert!(request.contains(expected), "{request}");
             assert!(request.contains("authorization: Bearer CLE\r\n"), "{request}");
@@ -256,7 +288,8 @@ mod tests {
         for (page, has_more) in [(0, true), (1, false)] {
             let (url, _) = serve("200 OK", body);
             let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
-            let result = db.images(620, Slot::Portrait, SAFE, page).await.unwrap();
+            let result = db.images(620, Slot::Portrait, SAFE, &[], page).await.unwrap();
+            assert_eq!(result.pages, 2);
             assert_eq!(result.has_more, has_more);
             assert_eq!(result.images.iter().map(|image| image.id).collect::<Vec<_>>(), [1, 2]);
             assert_eq!(result.images[0].author.as_ref().unwrap().name.as_deref(), Some("Zed"));
@@ -267,7 +300,7 @@ mod tests {
     async fn unknown_game_is_empty_and_errors_are_told_apart() {
         let (url, _) = serve("404 Not Found", r#"{"success":false,"errors":["Game not found"]}"#);
         let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
-        assert_eq!(db.images(1, Slot::Hero, SAFE, 0).await.unwrap(), ImagePage::default());
+        assert_eq!(db.images(1, Slot::Hero, SAFE, &[], 0).await.unwrap(), ImagePage::default());
 
         for (status, kind) in [
             ("401 Unauthorized", "invalid_grid_key"),

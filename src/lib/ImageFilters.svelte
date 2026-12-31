@@ -1,54 +1,106 @@
 <script lang="ts">
-  import type { Filters } from "./api";
+  import { hasStyle, STYLES, type Filters, type Slot, type Style } from "./api";
   import Dropdown from "./Dropdown.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
+  import { SORTS, type Sort } from "./slot-images.svelte";
   import Switch from "./Switch.svelte";
 
-  let { filters = $bindable() }: { filters: Filters } = $props();
+  interface Props {
+    filters: Filters;
+    /** Styles voulus. Aucun : tous sont montrés. */
+    styles: Style[];
+    sort: Sort;
+    /** Onglet ouvert. */
+    slot: Slot;
+  }
+  let { filters = $bindable(), styles = $bindable(), sort = $bindable(), slot }: Props = $props();
   const t = $derived(i18n.t.images);
+  const id = $props.id();
 
-  /** Filtres qui cachent des images : ils restent visibles une fois le panneau fermé. */
-  const active = $derived([
-    ...(filters.nsfw_only ? [{ label: t.nsfwOnly, remove: () => (filters.nsfw_only = false) }] : []),
-    ...(filters.animated ? [] : [{ label: t.noAnimated, remove: () => (filters.animated = true) }]),
-  ]);
+  const toggle = (style: Style) =>
+    (styles = STYLES.filter((other) => (other === style) !== styles.includes(other)));
 </script>
 
-{#each active as { label, remove } (label)}
-  <button class="active" aria-label={t.removeFilter(label)} title={t.removeFilter(label)} onclick={remove}>
-    {label}<Icon name="close" />
-  </button>
-{/each}
-<Dropdown class="pill" title={t.display}>
+<Dropdown class="pill" title={t.displayHelp}>
   {#snippet trigger()}<Icon name="filter" /><span class="optional">{t.display}</span><Icon name="down" />{/snippet}
-  <div class="switches">
-    <Switch bind:checked={filters.nsfw_only} label={t.nsfwOnly} />
-    <Switch bind:checked={filters.animated} label={t.animated} />
+  <div class="content">
+    <div class="styles" role="group" aria-labelledby="{id}-style">
+      <h3 id="{id}-style">{t.style}</h3>
+      {#each STYLES as style (style)}
+        <button
+          aria-pressed={styles.includes(style) && hasStyle(slot, style)}
+          disabled={!hasStyle(slot, style)}
+          title={hasStyle(slot, style) ? undefined : t.coversOnly}
+          onclick={() => toggle(style)}>{t.styles[style]}</button
+        >
+      {/each}
+    </div>
+    <div class="switches">
+      <Switch bind:checked={filters.nsfw_only} label={t.nsfwOnly} />
+      <Switch bind:checked={filters.animated} label={t.animated} />
+    </div>
+    <label class="sort">
+      {t.sort}
+      <select bind:value={sort}>
+        {#each SORTS as option (option)}<option value={option}>{t.sorts[option]}</option>{/each}
+      </select>
+    </label>
   </div>
 </Dropdown>
 
 <style>
-  .switches {
+  .content {
     display: grid;
-    padding: 8px 18px;
+    gap: 12px;
+    width: 404px;
+    padding: 16px 18px;
   }
-  .active {
+  .styles {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
-    height: 44px;
-    padding: 0 14px 0 16px;
-    border-radius: 22px;
-    background: #2b3a5c;
+  }
+  h3 {
+    width: 100%;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .styles button {
+    height: 36px;
+    padding: 0 14px;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    border-radius: 18px;
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
   }
-  .active:hover {
-    background: #3a4d78;
+  .styles button:hover:not(:disabled) {
+    border-color: #fff;
   }
-  .active :global(svg) {
-    --size: 16px;
+  .styles button[aria-pressed="true"] {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--bg);
+  }
+  .switches {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 16px;
+  }
+  .sort {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--panel-edge);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  select {
+    flex: 0 1 240px;
+    min-width: 0;
   }
 </style>
