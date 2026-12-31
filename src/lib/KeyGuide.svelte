@@ -24,11 +24,11 @@
   let index = $state(0);
   /** Mouvements réduits dans Windows : l'animation attend que la personne la lance. */
   let still = $state(matchMedia("(prefers-reduced-motion: reduce)").matches);
-  let paused = $state(false);
-  const stopped = $derived(paused || still);
+  /** Nombre de relances : le changer recrée le dessin, qui repart du début. */
+  let replays = $state(0);
 
-  function toggle() {
-    paused = !stopped;
+  function replay() {
+    replays++;
     still = false;
   }
   let finished = false;
@@ -67,14 +67,8 @@
     </div>
 
     <div class="stage">
-      {#key index}<GuideScene scene={scenes[kind][index]} {kind} {paused} {still} />{/key}
-      <button
-        class="playback"
-        type="button"
-        aria-label={stopped ? t.play : t.pause}
-        title={stopped ? t.play : t.pause}
-        onclick={toggle}><Icon name={stopped ? "play" : "pause"} /></button
-      >
+      {#key `${index} ${replays}`}<GuideScene scene={scenes[kind][index]} {kind} {still} />{/key}
+      <button class="playback" type="button" aria-label={t.replay} title={t.replay} onclick={replay}><Icon name="replay" /></button>
     </div>
 
     <div class="step" aria-live="polite">

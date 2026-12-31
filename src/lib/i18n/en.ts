@@ -233,8 +233,7 @@ export const en = {
 
   guide: {
     finish: "I have my key",
-    pause: "Pause",
-    play: "Play",
+    replay: "Replay",
     steam: {
       title: "Get a Steam key",
       steps: [

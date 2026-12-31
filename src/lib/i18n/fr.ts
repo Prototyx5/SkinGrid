@@ -229,8 +229,7 @@ export const fr: typeof en = {
 
   guide: {
     finish: "J'ai ma clé",
-    pause: "Pause",
-    play: "Lecture",
+    replay: "Rejouer",
     steam: {
       title: "Obtenir une clé Steam",
       steps: [

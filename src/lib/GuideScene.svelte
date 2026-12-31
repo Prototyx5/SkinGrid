@@ -6,16 +6,15 @@
   import { i18n } from "./i18n/index.svelte";
 
   /**
-   * Petite animation d'une étape du guide. Avec `still`, chaque dessin montre son état
-   * final : c'est ce que voient d'abord les personnes qui ont réduit les mouvements.
+   * Petite animation d'une étape du guide, jouée une fois. Hors animation, chaque dessin montre son
+   * état final : c'est ce qui reste à la fin, et avec `still` pour les mouvements réduits.
    */
   interface Props {
     scene: Scene;
     kind: "steam" | "grid";
-    paused: boolean;
     still: boolean;
   }
-  let { scene, kind, paused, still }: Props = $props();
+  let { scene, kind, still }: Props = $props();
 
   const t = $derived(i18n.t.guide.scene);
   const site = $derived(kind === "steam" ? "steamcommunity.com/dev/apikey" : "steamgriddb.com");
@@ -51,8 +50,8 @@
   </g>
 {/snippet}
 
-<svg viewBox="0 0 480 244" class={["animated", scene, { paused, still }]} aria-hidden="true">
-  <!-- Durée de l'étape, comme sur une vidéo : la barre se remplit pendant une boucle. -->
+<svg viewBox="0 0 480 244" class={["animated", scene, { still }]} aria-hidden="true">
+  <!-- Durée de l'étape, comme sur une vidéo : la barre se remplit pendant l'animation. -->
   <rect x="16" y="5" width="448" height="4" rx="2" fill="#fff" opacity="0.25" />
   <rect x="16" y="5" width="448" height="4" rx="2" fill="#fff" class="progress" />
   {#if scene === "signIn"}
@@ -167,15 +166,12 @@
     stroke-linejoin: round;
   }
 
-  /* Tous les mouvements partagent la même durée : chaque dessin est une petite boucle. */
+  /* Tous les mouvements partagent la même durée : ils s'arrêtent ensemble. */
   svg :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys, .progress) {
     /* Propriétés séparées : la compilation perd la durée d'un `animation` sans nom. */
     animation-duration: 5.5s;
     animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
-  }
-  .paused :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys, .progress) {
-    animation-play-state: paused !important;
+    animation-iteration-count: 1;
   }
   .still :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys, .progress) {
     animation-name: none !important;
@@ -195,7 +191,7 @@
     opacity: 0;
   }
 
-  /* Un premier clic a lieu à 30 % de la boucle, le clic final à 62 %. */
+  /* Un premier clic a lieu à 30 % de l'animation, le clic final à 62 %. */
   svg .before {
     opacity: 0;
     animation-name: before;
