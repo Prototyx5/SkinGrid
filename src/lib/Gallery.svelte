@@ -276,6 +276,10 @@
     slot={i18n.t.slots[slot.id]}
     ratio={slot.ratio}
     images={list.images}
+    hasMore={list.hasMore}
+    loading={list.loading}
+    error={list.error}
+    onmore={() => list.more()}
     start={zoomed}
     chosenId={chosen[slot.id]?.id}
     onchoose={(image) => onchoose(slot.id, image)}

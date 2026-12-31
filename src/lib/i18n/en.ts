@@ -133,6 +133,7 @@ export const en = {
     failed: "Couldn't load the image",
     previous: "Previous image",
     next: "Next image",
+    more: "Load more",
     choose: "Choose",
     chosen: "Already chosen",
   },

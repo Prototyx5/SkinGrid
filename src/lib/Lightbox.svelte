@@ -15,26 +15,43 @@
     /** Forme habituelle de ce type, pour les images dont la taille n'est pas connue. */
     ratio: string;
     images: GridImage[];
+    /** Il reste des images à charger : une carte de plus, au bout, va chercher la suite. */
+    hasMore: boolean;
+    loading: boolean;
+    /** Raison pour laquelle la suite n'a pas pu être chargée. */
+    error: string;
+    onmore: () => void;
     start: number;
     chosenId?: number;
     onchoose: (image: GridImage) => void;
     onclose: () => void;
   }
-  let { game, slot, ratio, images, start, chosenId, onchoose, onclose }: Props = $props();
+  let { game, slot, ratio, images, hasMore, loading, error, onmore, start, chosenId, onchoose, onclose }: Props = $props();
 
   const t = $derived(i18n.t.viewer);
   let dialog: HTMLDialogElement;
   let width = $state(0);
   let height = $state(0);
-  let index = $state(untrack(() => start));
+  const places = $derived(images.length + (hasMore ? 1 : 0));
+  let asked = $state(untrack(() => start));
+  /** Si la suite n'apporte aucune image, la carte du bout disparaît et la dernière image revient. */
+  const index = $derived(Math.min(asked, places - 1));
   /** Dernier sens de déplacement : la personne continue le plus souvent dans le même. */
   let forward = $state(true);
   const ready = new SvelteSet<number>();
   const failed = new SvelteSet<number>();
   /** Nombre de nouvelles demandes de chaque image : le changer recrée l'image dans la page. */
   const retries = new SvelteMap<number, number>();
-  const image = $derived(images[index]);
-  const status = $derived(ready.has(image.id) ? "ready" : failed.has(image.id) ? "failed" : "loading");
+  /** Rien au centre du carrousel quand il montre la carte « Charger plus ». */
+  const image = $derived<GridImage | undefined>(images[index]);
+  const status = $derived(!image || ready.has(image.id) ? "ready" : failed.has(image.id) ? "failed" : "loading");
+  /** Image dont les couleurs éclairent le fond. */
+  const light = $derived(image ?? images[images.length - 1]);
+
+  // Arriver sur la carte du bout suffit. Une page sans nouvelle image en demande une autre.
+  $effect(() => {
+    if (!image && !loading && !error) untrack(onmore);
+  });
 
   /**
    * Image affichée et voisines, déjà chargées quand la personne y arrive.
@@ -47,7 +64,7 @@
     const useful = near.filter((place, rank) => images[place] && (rank === 0 || !isVideo(images[place].thumb)));
     // Une image déjà là le reste, même animée : revenir en arrière est alors immédiat.
     const kept = [index - 1, index + 1].filter((place) => images[place] && ready.has(images[place].id));
-    return [...new Set([index, ...useful, ...kept])].sort((a, b) => a - b).map((place) => images[place]);
+    return [...new Set([index, ...useful, ...kept])].map((place) => images[place]).filter(Boolean);
   });
 
   /** Agrandit l'image autant que la place entre le titre et la barre le permet. */
@@ -63,24 +80,28 @@
    * dans la page, transparentes : elles glissent à leur place au lieu d'apparaître d'un coup.
    */
   const cards = $derived.by(() => {
-    const row = [{ image, place: index, distance: 0, scale: 1, x: 0, ...size(image) }];
+    const box = (place: number) => size(images[place] ?? images[images.length - 1]);
+    const row = [{ image, place: index, distance: 0, scale: 1, x: 0, ...box(index) }];
     for (const side of [-1, 1]) {
       let edge = row[0].width / 2;
       for (const distance of [1, 2, 3]) {
         const place = index + side * distance;
-        if (!images[place]) break;
-        const box = size(images[place]);
+        if (place < 0 || place >= places) break;
+        const { width: wide, height } = box(place);
         const scale = distance === 1 ? 0.78 : 0.7;
-        const half = (box.width * scale) / 2;
+        const half = (wide * scale) / 2;
         const gap = Math.min(56, width * 0.03);
-        row.push({ image: images[place], place, distance, scale, x: side * (edge + gap + half), ...box });
+        row.push({ image: images[place], place, distance, scale, x: side * (edge + gap + half), width: wide, height });
         edge += gap + 2 * half;
       }
     }
     return row
       .sort((a, b) => a.place - b.place)
       // Une voisine animée garde sa vignette : seule l'image du centre tourne en grand.
-      .map((card) => ({ ...card, sharp: ready.has(card.image.id) && (card.distance === 0 || !isVideo(card.image.thumb)) }));
+      .map((card) => ({
+        ...card,
+        sharp: !!card.image && ready.has(card.image.id) && (card.distance === 0 || !isVideo(card.image.thumb)),
+      }));
   });
 
   /**
@@ -106,12 +127,14 @@
 
   function move(step: number) {
     const next = index + step;
-    if (next < 0 || next >= images.length) return;
-    // Une image qui n'a pas pu se charger est redemandée quand la personne y revient.
-    const { id } = images[next];
-    if (failed.delete(id)) retries.set(id, (retries.get(id) ?? 0) + 1);
+    if (next < 0 || next >= places) return;
+    // Ce qui n'a pas pu se charger est redemandé quand la personne y revient.
+    const id = images[next]?.id;
+    if (id === undefined) {
+      if (error) onmore();
+    } else if (failed.delete(id)) retries.set(id, (retries.get(id) ?? 0) + 1);
     forward = step > 0;
-    index = next;
+    asked = next;
   }
 
   // Une image retirée de la page devra être rechargée, même si le navigateur l'a encore en mémoire.
@@ -132,6 +155,22 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydown={keydown} />
 
+{#snippet picture(image: GridImage, sharp: boolean)}
+  <!-- La vignette, déjà chargée par la liste, tient la place de l'image en attendant. -->
+  <span class={["thumb", { hidden: sharp }]}><Media src={image.thumb} /></span>
+  {#if loaded.includes(image)}
+    {#key retries.get(image.id)}
+      <img
+        class={{ full: true, hidden: !sharp }}
+        src={image.url}
+        alt=""
+        onload={() => ready.add(image.id)}
+        onerror={() => failed.add(image.id)}
+      />
+    {/key}
+  {/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Échap ferme déjà la fenêtre) -->
 <dialog
   bind:this={dialog}
@@ -139,36 +178,32 @@
   onclick={(event) => event.target === event.currentTarget && dialog.close()}
   aria-label={t.title}
 >
-  {#key image.id}
+  {#key light.id}
     <canvas class="glow" width="96" height="60" aria-hidden="true" transition:fade={{ duration: 300 }} {@attach paint}></canvas>
   {/key}
   <div class="stage">
-    {#each cards as card (card.image.id)}
+    {#each cards as card (card.image?.id ?? "more")}
       <!-- Le clavier et les lecteurs d'écran passent par les flèches de la barre. -->
       <button
-        class={["card", { current: card.distance === 0, away: card.distance === 3 }]}
+        class={["card", { current: card.distance === 0, away: card.distance === 3, more: !card.image }]}
         style:width="{card.width}px"
         style:height="{card.height}px"
         style:transform="translate({Math.round((width - card.width) / 2 + card.x)}px, {Math.round((height - 48 - card.height) / 2)}px) scale({card.scale})"
         style:z-index={3 - card.distance}
         tabindex="-1"
         aria-hidden={card.distance > 0}
-        aria-label={t.position(card.place + 1, images.length)}
+        aria-label={card.image ? t.position(card.place + 1, images.length) : t.more}
         onmousedown={(event) => event.preventDefault()}
-        onclick={() => move(card.place - index)}
+        onclick={() => (card.distance ? move(card.place - index) : !card.image && error && onmore())}
       >
-        <!-- La vignette, déjà chargée par la liste, tient la place de l'image en attendant. -->
-        <span class={["thumb", { hidden: card.sharp }]}><Media src={card.image.thumb} /></span>
-        {#if loaded.includes(card.image)}
-          {#key retries.get(card.image.id)}
-            <img
-              class={{ full: true, hidden: !card.sharp }}
-              src={card.image.url}
-              alt=""
-              onload={() => ready.add(card.image.id)}
-              onerror={() => failed.add(card.image.id)}
-            />
-          {/key}
+        {#if card.image}
+          {@render picture(card.image, card.sharp)}
+        {:else if loading}
+          <Icon name="spinner" />{t.loading}
+        {:else if error}
+          <Icon name="warning" />{error}
+        {:else}
+          <Icon name="add" />{t.more}
         {/if}
       </button>
     {/each}
@@ -177,27 +212,33 @@
   <button class="pill icon close" onclick={() => dialog.close()} aria-label={i18n.t.close} title={i18n.t.close}><Icon name="close" /></button>
   {#if status === "loading"}<p class="wait" role="status"><Icon name="spinner" />{t.loading}</p>{/if}
   {#if status === "failed"}<p class="wait" role="alert"><Icon name="warning" />{t.failed}</p>{/if}
+  {#if !image}<p class="hidden-text" role="status">{error || t.loading}</p>{/if}
   <div class="bar">
     <button class="pill icon" aria-disabled={index === 0} onclick={() => move(-1)} aria-label={t.previous} title={t.previous}>
       <Icon name="previous" />
     </button>
-    <p class="count">{index + 1} / {images.length}</p>
+    <p class="count">{#if image}{index + 1} / {images.length}{/if}</p>
     <!-- svelte-ignore a11y_autofocus (sans lui, le focus irait à une image du carrousel, qui peut quitter la page) -->
-    <button class="pill icon" autofocus aria-disabled={index === images.length - 1} onclick={() => move(1)} aria-label={t.next} title={t.next}>
+    <button class="pill icon" autofocus aria-disabled={index === places - 1} onclick={() => move(1)} aria-label={t.next} title={t.next}>
       <Icon name="next" />
     </button>
     <div class="about">
-      {#if image.author?.name}<p class="author" title={image.author.name}>{image.author.name}</p>{/if}
-      <p>{slot}{#if image.width}, {image.width} × {image.height}{/if}</p>
+      {#if image?.author?.name}<p class="author" title={image.author.name}>{image.author.name}</p>{/if}
+      <p>{slot}{#if image?.width}, {image.width} × {image.height}{/if}</p>
     </div>
-    <button
-      class="pill primary choose"
-      disabled={image.id === chosenId}
-      onclick={() => {
-        onchoose(image);
-        dialog.close();
-      }}><Icon name={image.id === chosenId ? "check" : "add"} />{image.id === chosenId ? t.chosen : t.choose}</button
-    >
+    {#if image || !error}
+      <button
+        class="pill primary choose"
+        disabled={!image || image.id === chosenId}
+        onclick={() => {
+          if (image) onchoose(image);
+          dialog.close();
+        }}
+        ><Icon name={image && image.id === chosenId ? "check" : "add"} />{image && image.id === chosenId ? t.chosen : t.choose}</button
+      >
+    {:else}
+      <button class="pill primary choose" onclick={onmore}><Icon name="refresh" />{i18n.t.retry}</button>
+    {/if}
   </div>
 </dialog>
 
@@ -252,6 +293,34 @@
   }
   .current {
     cursor: default;
+  }
+  .more {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 24px;
+    border: 1px solid rgb(255 255 255 / 0.3);
+    background: rgb(18 21 27 / 0.9);
+    font-size: 17px;
+    font-weight: 600;
+  }
+  .more :global(svg) {
+    --size: 30px;
+  }
+  /* Du texte, pas une image : plus assombri, il ne se lirait plus. */
+  .card.more:not(.current) {
+    filter: brightness(0.8);
+  }
+  .card.more:not(.current):hover {
+    filter: none;
+  }
+  /* La première image de la suite prend la place de la carte en douceur. */
+  @starting-style {
+    .card {
+      opacity: 0;
+    }
   }
   .away {
     opacity: 0;

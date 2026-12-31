@@ -128,6 +128,7 @@ export const fr: typeof en = {
     failed: "Impossible de charger l'image",
     previous: "Image précédente",
     next: "Image suivante",
+    more: "Charger plus",
     choose: "Choisir",
     chosen: "Déjà choisie",
   },
