@@ -1,8 +1,11 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
+  import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import type { GridImage } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
+  import { isVideo } from "./media";
+  import Media from "./Media.svelte";
 
   interface Props {
     images: GridImage[];
@@ -16,14 +19,45 @@
   const t = $derived(i18n.t.viewer);
   let dialog: HTMLDialogElement;
   let index = $state(untrack(() => start));
-  let status = $state<"loading" | "ready" | "failed">("loading");
+  /** Dernier sens de déplacement : la personne continue le plus souvent dans le même. */
+  let forward = $state(true);
+  const ready = new SvelteSet<number>();
+  const failed = new SvelteSet<number>();
+  /** Nombre de nouvelles demandes de chaque image : le changer recrée l'image dans la page. */
+  const retries = new SvelteMap<number, number>();
   const image = $derived(images[index]);
+  const status = $derived(ready.has(image.id) ? "ready" : failed.has(image.id) ? "failed" : "loading");
+
+  /**
+   * Image affichée et voisines, déjà chargées quand la personne y arrive.
+   * Les voisines attendent que l'image affichée soit là, pour ne pas la ralentir.
+   * Une image animée pèse souvent plusieurs mégaoctets : seule la prochaine est chargée d'avance.
+   */
+  const loaded = $derived.by(() => {
+    const step = forward ? 1 : -1;
+    const near = status === "loading" ? [] : [index + step, index - step, index + 2 * step];
+    const useful = near.filter((place, rank) => images[place] && (rank === 0 || !isVideo(images[place].thumb)));
+    // Une image déjà là le reste, même animée : revenir en arrière est alors immédiat.
+    const kept = [index - 1, index + 1].filter((place) => images[place] && ready.has(images[place].id));
+    return [...new Set([index, ...useful, ...kept])].sort((a, b) => a - b).map((place) => images[place]);
+  });
 
   function move(step: number) {
     const next = index + step;
     if (next < 0 || next >= images.length) return;
+    // Une image qui n'a pas pu se charger est redemandée quand la personne y revient.
+    const { id } = images[next];
+    if (failed.delete(id)) retries.set(id, (retries.get(id) ?? 0) + 1);
+    forward = step > 0;
     index = next;
-    status = "loading";
+  }
+
+  /** L'image retirée de la page devra être rechargée, même si le navigateur l'a encore en mémoire. */
+  function forget(id: number) {
+    return () => {
+      ready.delete(id);
+      failed.delete(id);
+    };
   }
 
   function keydown(event: KeyboardEvent) {
@@ -43,30 +77,36 @@
   aria-label={t.title}
 >
   <div class="stage">
-    {#key image.id}
+    <!-- La vignette, déjà chargée par la liste, tient la place de l'image en attendant. -->
+    {#if status === "loading"}
+      {#key image.id}<div class="thumb"><Media src={image.thumb} /></div>{/key}
+    {/if}
+    {#each loaded as each (`${each.id} ${retries.get(each.id)}`)}
       <img
-        class={{ ready: status === "ready" }}
-        src={image.url}
-        alt={t.position(index + 1, images.length)}
-        onload={() => (status = "ready")}
-        onerror={() => (status = "failed")}
+        class={{ shown: each === image && status === "ready" }}
+        src={each.url}
+        alt={each === image ? t.position(index + 1, images.length) : ""}
+        aria-hidden={each !== image}
+        onload={() => ready.add(each.id)}
+        onerror={() => failed.add(each.id)}
+        {@attach () => forget(each.id)}
       />
-    {/key}
-    {#if status === "loading"}<p role="status">{t.loading}</p>{/if}
+    {/each}
+    {#if status === "loading"}<p class="wait" role="status"><Icon name="spinner" />{t.loading}</p>{/if}
     {#if status === "failed"}<p role="alert">{t.failed}</p>{/if}
   </div>
   <div class="bar">
-    <button class="pill" disabled={index === 0} onclick={() => move(-1)} aria-label={t.previous} title={t.previous}>
+    <button class="pill" aria-disabled={index === 0} onclick={() => move(-1)} aria-label={t.previous} title={t.previous}>
       <Icon name="previous" />
     </button>
-    <button class="pill" disabled={index === images.length - 1} onclick={() => move(1)} aria-label={t.next} title={t.next}>
+    <button class="pill" aria-disabled={index === images.length - 1} onclick={() => move(1)} aria-label={t.next} title={t.next}>
       <Icon name="next" />
     </button>
-    <p>
+    <p title={image.author?.name}>
       {index + 1} / {images.length}{#if image.width}, {image.width} × {image.height}{/if}{#if image.author?.name}{t.author(image.author.name)}{/if}
     </p>
     <button
-      class="pill primary"
+      class="pill primary choose"
       disabled={image.id === chosenId}
       onclick={() => {
         onchoose(image);
@@ -104,25 +144,66 @@
   .stage > :global(*) {
     grid-area: 1 / 1;
   }
-  img {
+  img,
+  .thumb,
+  .thumb > :global(*) {
     width: 100%;
     height: 100%;
     min-height: 0;
     object-fit: contain;
-    opacity: 0;
   }
-  img.ready {
-    opacity: 1;
+  /* Cachée plutôt que transparente : une image animée ne tourne pas pour rien. */
+  img:not(.shown) {
+    visibility: hidden;
   }
+  .wait {
+    align-self: end;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 6px 14px;
+    border-radius: 18px;
+    background: rgb(10 12 16 / 0.8);
+    font-size: 14px;
+    /* Une image presque prête ne fait pas clignoter ce message. */
+    animation-name: appear;
+    animation-duration: 0.15s;
+    animation-delay: 0.3s;
+    animation-fill-mode: backwards;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
+  /* Le texte prend la place qui reste : les boutons ne bougent pas avec la longueur du pseudo. */
   .bar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
     gap: 12px;
+    width: min(860px, 100%);
+    margin: 0 auto;
+  }
+  .bar .pill {
+    flex: none;
+  }
+  /* Le bouton garde le focus au bout de la liste : les flèches du clavier marchent toujours. */
+  .bar [aria-disabled="true"] {
+    opacity: 0.45;
   }
   .bar p {
-    margin: 0 12px;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* « Choisir » et « Déjà choisie » occupent la même place. */
+  .choose {
+    min-width: 176px;
   }
 </style>
