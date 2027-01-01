@@ -22,14 +22,23 @@
   const id = $props.id();
   let dialog: HTMLDialogElement;
   let index = $state(0);
-  /** Mouvements réduits dans Windows : l'animation attend que la personne la lance. */
-  let still = $state(matchMedia("(prefers-reduced-motion: reduce)").matches);
+  /** Mouvements réduits dans Windows : l'animation attend (`still`) que la personne la lance. */
+  let phase = $state<"still" | "playing" | "paused" | "ended">(
+    matchMedia("(prefers-reduced-motion: reduce)").matches ? "still" : "playing",
+  );
   /** Nombre de relances : le changer recrée le dessin, qui repart du début. */
   let replays = $state(0);
+  const action = $derived(phase === "playing" ? "pause" : phase === "ended" ? "replay" : "play");
 
-  function replay() {
-    replays++;
-    still = false;
+  function toggle() {
+    if (phase === "ended") replays++;
+    phase = phase === "playing" ? "paused" : "playing";
+  }
+
+  /** Chaque étape joue son animation depuis le début. */
+  function go(step: number) {
+    index += step;
+    if (phase !== "still") phase = "playing";
   }
   let finished = false;
   const steps = $derived(t[kind].steps);
@@ -39,12 +48,12 @@
     if (last) {
       finished = true;
       dialog.close();
-    } else index++;
+    } else go(1);
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.key === "ArrowLeft" && index > 0) index--;
-    if (event.key === "ArrowRight" && !last) index++;
+    if (event.key === "ArrowLeft" && index > 0) go(-1);
+    if (event.key === "ArrowRight" && !last) go(1);
   }
 
   onMount(() => dialog.showModal());
@@ -67,8 +76,8 @@
     </div>
 
     <div class="stage">
-      {#key `${index} ${replays}`}<GuideScene scene={scenes[kind][index]} {kind} {still} />{/key}
-      <button class="playback" type="button" aria-label={t.replay} title={t.replay} onclick={replay}><Icon name="replay" /></button>
+      {#key `${index} ${replays}`}<GuideScene scene={scenes[kind][index]} {kind} {phase} onend={() => (phase = "ended")} />{/key}
+      <button class="playback" type="button" aria-label={t[action]} title={t[action]} onclick={toggle}><Icon name={action} /></button>
     </div>
 
     <div class="step" aria-live="polite">
@@ -78,7 +87,7 @@
     </div>
 
     <div class="bar">
-      <button class="pill" type="button" disabled={index === 0} onclick={() => index--}>
+      <button class="pill" type="button" disabled={index === 0} onclick={() => go(-1)}>
         <Icon name="previous" />{i18n.t.tour.back}
       </button>
       <div class="dots" aria-hidden="true">

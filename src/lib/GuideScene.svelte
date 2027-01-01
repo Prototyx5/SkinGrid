@@ -12,9 +12,10 @@
   interface Props {
     scene: Scene;
     kind: "steam" | "grid";
-    still: boolean;
+    phase: "still" | "playing" | "paused" | "ended";
+    onend: () => void;
   }
-  let { scene, kind, still }: Props = $props();
+  let { scene, kind, phase, onend }: Props = $props();
 
   const t = $derived(i18n.t.guide.scene);
   const site = $derived(kind === "steam" ? "steamcommunity.com/dev/apikey" : "steamgriddb.com");
@@ -50,10 +51,10 @@
   </g>
 {/snippet}
 
-<svg viewBox="0 0 480 244" class={["animated", scene, { still }]} aria-hidden="true">
+<svg viewBox="0 0 480 244" class={["animated", scene, phase]} aria-hidden="true">
   <!-- Durée de l'étape, comme sur une vidéo : la barre se remplit pendant l'animation. -->
   <rect x="16" y="5" width="448" height="4" rx="2" fill="#fff" opacity="0.25" />
-  <rect x="16" y="5" width="448" height="4" rx="2" fill="#fff" class="progress" />
+  <rect x="16" y="5" width="448" height="4" rx="2" fill="#fff" class="progress" onanimationend={onend} />
   {#if scene === "signIn"}
     {@render browser(site)}
     <circle cx="240" cy="104" r="24" fill="#2b313d" />
@@ -172,6 +173,9 @@
     animation-duration: 5.5s;
     animation-timing-function: ease-in-out;
     animation-iteration-count: 1;
+  }
+  .paused :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys, .progress) {
+    animation-play-state: paused !important;
   }
   .still :is(.cursor, .ring, .before, .after, .after-first, .typed, .box, .card, .sweep, .keys, .progress) {
     animation-name: none !important;
