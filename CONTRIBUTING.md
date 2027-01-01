@@ -4,7 +4,7 @@ The app uses Tauri 2, Rust and Svelte 5. Code comments are in French.
 
 ## Issues and pull requests
 
-To report a bug or suggest an idea, [open an issue](https://github.com/Prototyx5/SkinGrid/issues/new/choose) and fill in the form. Pull requests start with a short checklist: go through it before you send. Never post your Steam or SteamGridDB key.
+To report a bug or suggest an idea, [open an issue](https://github.com/Prototyx5/SkinGrid/issues/new/choose) and fill in the form. Pull requests start with a short checklist: go through it before you send. Never post your Steam or SteamGridDB key. For a security problem, [report it in private](.github/SECURITY.md) instead.
 
 ## Code
 

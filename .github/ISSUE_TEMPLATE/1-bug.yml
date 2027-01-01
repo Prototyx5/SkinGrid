@@ -4,7 +4,7 @@ labels: bug
 body:
   - type: markdown
     attributes:
-      value: You can write in English or French.
+      value: You can write in English or French. For a security problem, [report it in private](https://github.com/Prototyx5/SkinGrid/security/policy) instead.
 
   - type: checkboxes
     id: before
