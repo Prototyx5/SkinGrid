@@ -17,6 +17,10 @@ pub enum Slot {
     Landscape,
     /// Bandeau en haut de la page du jeu.
     Hero,
+    /// Nom du jeu, posé sur la bannière.
+    Logo,
+    /// Petite image de la liste des jeux.
+    Icon,
 }
 
 impl Slot {
@@ -24,6 +28,8 @@ impl Slot {
         match self {
             Slot::Portrait | Slot::Landscape => "grids",
             Slot::Hero => "heroes",
+            Slot::Logo => "logos",
+            Slot::Icon => "icons",
         }
     }
 
@@ -32,7 +38,7 @@ impl Slot {
         match self {
             Slot::Portrait => Some("600x900,342x482,660x930"),
             Slot::Landscape => Some("460x215,920x430"),
-            Slot::Hero => None,
+            Slot::Hero | Slot::Logo | Slot::Icon => None,
         }
     }
 }
@@ -55,6 +61,7 @@ impl Filters {
 }
 
 /// Styles d'image de SteamGridDB. Les bannières n'ont ni `WhiteLogo` ni `NoLogo`.
+/// Les quatre derniers sont ceux des logos ; les icônes n'ont ni `White` ni `Black`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Style {
@@ -64,6 +71,10 @@ pub enum Style {
     /// « Minimal » sur le site.
     Material,
     NoLogo,
+    Official,
+    White,
+    Black,
+    Custom,
 }
 
 impl Style {
@@ -74,6 +85,10 @@ impl Style {
             Style::WhiteLogo => "white_logo",
             Style::Material => "material",
             Style::NoLogo => "no_logo",
+            Style::Official => "official",
+            Style::White => "white",
+            Style::Black => "black",
+            Style::Custom => "custom",
         }
     }
 }
@@ -195,11 +210,11 @@ impl SteamGridDb {
         })
     }
 
-    /// Parmi ces jeux, ceux qui ont au moins une grid ou un hero avec ces filtres.
+    /// Parmi ces jeux, ceux qui ont au moins une image avec ces filtres.
     pub async fn games_with_images(&self, app_ids: &[u32], filters: Filters) -> Result<Vec<u32>> {
         let mut found = Vec::new();
         let mut remaining = app_ids.to_vec();
-        for endpoint in ["grids", "heroes"] {
+        for endpoint in ["grids", "heroes", "logos", "icons"] {
             if remaining.is_empty() {
                 break;
             }
@@ -266,6 +281,8 @@ mod tests {
             (Slot::Portrait, false, false, &[][..], "/grids/steam/620?nsfw=false&types=static&page=0&dimensions=600x900%2C342x482%2C660x930 "),
             (Slot::Landscape, true, false, &[Style::Material, Style::NoLogo], "/grids/steam/620?nsfw=true&types=static&page=0&dimensions=460x215%2C920x430&styles=material%2Cno_logo "),
             (Slot::Hero, false, true, &[Style::Blurred], "/heroes/steam/620?nsfw=false&types=static%2Canimated&page=0&styles=blurred "),
+            (Slot::Logo, false, false, &[Style::Official, Style::White], "/logos/steam/620?nsfw=false&types=static&page=0&styles=official%2Cwhite "),
+            (Slot::Icon, false, false, &[], "/icons/steam/620?nsfw=false&types=static&page=0 "),
         ];
         for (slot, nsfw_only, animated, styles, expected) in cases {
             let (url, request) = serve("200 OK", r#"{"success":true,"data":[]}"#);
@@ -335,23 +352,31 @@ mod tests {
         let heroes = format!(
             r#"{{"success":true,"data":[{{"success":true,"data":[{image}]}},{{"success":false}}]}}"#
         );
-        let (url, requests) = serve_all(vec![("207 Multi-Status", &grids), ("200 OK", &heroes)]);
+        let none = r#"{"success":true,"data":[]}"#;
+        let (url, requests) = serve_all(vec![
+            ("207 Multi-Status", &grids),
+            ("200 OK", &heroes),
+            ("200 OK", none),
+            ("200 OK", none),
+        ]);
         let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
         assert_eq!(db.games_with_images(&[10, 20, 30], SAFE).await.unwrap(), [10, 20]);
         let requests = requests.join().unwrap();
         assert!(requests[0].starts_with("GET /grids/steam/10,20,30?nsfw=false&types=static&dimensions=600x900%2C"));
         assert!(requests[1].starts_with("GET /heroes/steam/20,30?"));
+        assert!(requests[2].starts_with("GET /logos/steam/30?"));
+        assert!(requests[3].starts_with("GET /icons/steam/30?"));
     }
 
     #[tokio::test]
     async fn refused_batch_is_split_to_isolate_the_unknown_game() {
         let images = r#"{"success":true,"data":[{"id":1}]}"#;
         let missing = ("404 Not Found", "");
-        // grids : lot refusé, puis 10 trouvé et 20 inconnu ; heroes : 20 inconnu.
-        let (url, requests) = serve_all(vec![missing, ("200 OK", images), missing, missing]);
+        // grids : lot refusé, puis 10 trouvé et 20 inconnu ; les autres types : 20 inconnu.
+        let (url, requests) = serve_all(vec![missing, ("200 OK", images), missing, missing, missing, missing]);
         let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
         assert_eq!(db.games_with_images(&[10, 20], SAFE).await.unwrap(), [10]);
-        assert_eq!(requests.join().unwrap().len(), 4);
+        assert_eq!(requests.join().unwrap().len(), 6);
     }
 
     #[test]

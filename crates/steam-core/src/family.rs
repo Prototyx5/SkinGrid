@@ -79,6 +79,8 @@ struct SharedApp {
     owner_steamids: Vec<String>,
     #[serde(default)]
     exclude_reason: u32,
+    #[serde(default)]
+    img_icon_hash: String,
 }
 
 /// Jeux que la famille partage et que la personne ne possède pas, triés par nom.
@@ -110,7 +112,8 @@ pub async fn shared_games(api: &SteamApi, steam_id: &str) -> Result<Vec<FamilyGa
         .into_iter()
         .filter(|app| app.exclude_reason == 0 && !app.owner_steamids.iter().any(|id| id == steam_id))
         .map(|app| FamilyGame {
-            game: Game { app_id: app.appid, name: app.name, playtime_minutes: 0 }.named(),
+            game: Game { app_id: app.appid, name: app.name, playtime_minutes: 0, icon: app.img_icon_hash }
+                .named(),
             owners: app.owner_steamids,
         })
         .collect();
@@ -155,7 +158,7 @@ mod tests {
             ("200 OK", r#"{"response":{"family_groupid":"99"}}"#),
             ("200 OK", r#"{"response":{"apps":[
                 {"appid":3,"name":"Zelda-like","owner_steamids":["11","12"],"exclude_reason":0},
-                {"appid":1,"name":"Abysses","owner_steamids":["11"]},
+                {"appid":1,"name":"Abysses","owner_steamids":["11"],"img_icon_hash":"ab"},
                 {"appid":2,"name":"Exclu","owner_steamids":["11"],"exclude_reason":3},
                 {"appid":4,"name":"Déjà à moi","owner_steamids":["10","11"]}]}}"#),
             ("200 OK", r#"{"response":{"players":[{"steamid":"11","personaname":"Zoé"}]}}"#),
@@ -165,6 +168,7 @@ mod tests {
         let summary: Vec<_> =
             games.iter().map(|g| (g.game.name.as_str(), g.owners.join(","))).collect();
         assert_eq!(summary, [("Abysses", "Zoé".to_owned()), ("Zelda-like", "Zoé".to_owned())]);
+        assert_eq!(games[0].game.icon, "ab");
         let requests = requests.join().unwrap();
         assert!(requests[1].contains("access_token=JETON") && requests[1].contains("family_groupid=99"));
         assert!(!requests[1].contains("key="));

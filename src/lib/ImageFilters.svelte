@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hasStyle, STYLES, type Filters, type Slot, type Style } from "./api";
+  import { hasStyle, STYLES, stylesOf, type Filters, type Slot, type Style } from "./api";
   import Dropdown from "./Dropdown.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
@@ -27,11 +27,11 @@
   <div class="content">
     <div class="styles" role="group" aria-labelledby="{id}-style">
       <h3 id="{id}-style">{t.style}</h3>
-      {#each STYLES as style (style)}
+      {#each stylesOf(slot) as style (style)}
         <button
           aria-pressed={styles.includes(style) && hasStyle(slot, style)}
           disabled={!hasStyle(slot, style)}
-          title={hasStyle(slot, style) ? undefined : t.coversOnly}
+          title={hasStyle(slot, style) ? undefined : slot === "icon" ? t.logosOnly : t.coversOnly}
           onclick={() => toggle(style)}>{t.styles[style]}</button
         >
       {/each}

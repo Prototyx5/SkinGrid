@@ -10,11 +10,13 @@ export const fr: typeof en = {
 
   linkFailed: (target) => ` Impossible d'ouvrir ${target}.`,
 
-  slots: { portrait: "Jaquette", landscape: "Jaquette large", hero: "Bannière" },
+  slots: { portrait: "Jaquette", landscape: "Jaquette large", hero: "Bannière", logo: "Logo", icon: "Icône" },
   slotHelp: {
     portrait: "Image verticale de la bibliothèque (« grid » sur SteamGridDB)",
     landscape: "Image large des jeux récents (« horizontal grid » sur SteamGridDB)",
     hero: "Grande image en haut de la page du jeu (« hero » sur SteamGridDB)",
+    logo: "Nom du jeu, posé sur la bannière (« logo » sur SteamGridDB)",
+    icon: "Petite image de la liste des jeux (« icon » sur SteamGridDB). Steam peut la remplacer : SkinGrid propose alors de la remettre.",
   },
 
   header: {
@@ -37,7 +39,13 @@ export const fr: typeof en = {
     changes: "Afficher",
     all: "Tous les jeux",
     unchanged: "Pas encore modifiés",
-    without: { portrait: "Jaquette d'origine", landscape: "Jaquette large d'origine", hero: "Bannière d'origine" },
+    without: {
+      portrait: "Jaquette d'origine",
+      landscape: "Jaquette large d'origine",
+      hero: "Bannière d'origine",
+      logo: "Logo d'origine",
+      icon: "Icône d'origine",
+    },
     searching: "Recherche des jeux avec images…",
     noMatch: "Aucun jeu trouvé",
     clearFilters: "Tout afficher",
@@ -76,6 +84,7 @@ export const fr: typeof en = {
     unchoose: "Désélectionner",
     types: "Type d'image",
     none: "Aucune image avec ces filtres",
+    noIcon: "Steam n'a pas d'icône pour ce jeu",
     nsfwOnly: "NSFW uniquement",
     animated: "Images animées",
     list: "Images proposées",
@@ -86,8 +95,19 @@ export const fr: typeof en = {
     displayHelp: "Filtres et tri",
     noAnimated: "Sans images animées",
     style: "Style",
-    styles: { alternate: "Alternatif", white_logo: "Logo blanc", no_logo: "Sans logo", blurred: "Flou", material: "Minimaliste" },
+    styles: {
+      alternate: "Alternatif",
+      white_logo: "Logo blanc",
+      no_logo: "Sans logo",
+      blurred: "Flou",
+      material: "Minimaliste",
+      official: "Officiel",
+      white: "Blanc",
+      black: "Noir",
+      custom: "Personnalisé",
+    },
     coversOnly: "Jaquettes seulement",
+    logosOnly: "Logos seulement",
     sort: "Trier par",
     sorts: { site: "Ordre de SteamGridDB", newest: "Plus récentes", largest: "Plus grandes" },
     removeFilter: (filter) => `Retirer le filtre : ${filter}`,
@@ -113,6 +133,7 @@ export const fr: typeof en = {
     frame: "Cadre : flèches pour déplacer, + et − pour la taille",
     size: "Taille du cadre",
     right: "Déjà au bon format",
+    free: "Un logo garde sa forme",
     wrong: "Pas au bon format : Steam risque de la couper ou de l'étirer.",
     animated: "Une image animée ne peut pas être rognée. Steam risque de la couper ou de l'étirer.",
     result: (width, height) => `${width} × ${height}`,
@@ -288,6 +309,13 @@ export const fr: typeof en = {
     done: "Steam redémarre",
   },
 
+  lostIcons: {
+    message: (count, games) =>
+      `Steam a remis ${count > 1 ? `${count} icônes` : "1 icône"} d'origine${games.length ? ` : ${games.join(", ")}` : ""}.`,
+    leave: "Laisser",
+    putBack: (count) => (count > 1 ? "Remettre mes icônes" : "Remettre mon icône"),
+  },
+
   putBack: {
     message: (count, games) =>
       `${count > 1 ? `Steam avait perdu ${count} images, SkinGrid les a remises` : "Steam avait perdu 1 image, SkinGrid l'a remise"}${games.length ? ` : ${games.join(", ")}` : ""}.`,
@@ -324,7 +352,7 @@ export const fr: typeof en = {
       source: ["Famille", "Les jeux partagés par votre famille Steam."],
       slots: [
         "Types d'images",
-        "Jaquette : dans la bibliothèque. Jaquette large : dans les jeux récents. Bannière : en haut de la page du jeu.",
+        "Jaquette : dans la bibliothèque. Jaquette large : dans les jeux récents. Bannière : en haut de la page du jeu, avec le logo par-dessus. Icône : dans la liste des jeux.",
       ],
       import: ["Importer", "Prend une image de votre PC, à rogner si besoin."],
       filters: ["Filtres et taille", "Styles, NSFW, images animées et ordre d'affichage. À côté, la taille des images."],
@@ -351,6 +379,7 @@ export const fr: typeof en = {
     account_not_on_computer: "Ce compte n'a jamais été utilisé sur ce PC. Connectez-le d'abord dans Steam.",
     game_running: "Un jeu est lancé. Quittez-le avant de redémarrer Steam.",
     steam_still_open: "Steam ne s'est pas fermé. Fermez-le à la main et réessayez.",
+    no_icon: "Steam n'a pas d'icône pour ce jeu.",
     unknown_image: "Image illisible. Il faut un PNG, JPEG ou WebP.",
     rate_limited: "Trop de requêtes. Réessayez dans quelques minutes.",
     timeout: "Le serveur ne répond pas. Réessayez plus tard.",

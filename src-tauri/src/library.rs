@@ -8,8 +8,10 @@ use std::{
 };
 use steam_core::{
     accounts,
+    api::Game,
     artwork::{self, Artwork, CustomImage, Removal, SteamLibrary},
     client,
+    icons::IconNames,
     steamgriddb::Slot,
     Error, Language, Result,
 };
@@ -55,6 +57,21 @@ pub struct Imported {
 #[derive(Default)]
 pub struct Imports(Mutex<Vec<Arc<Artwork>>>);
 
+/// Noms des icônes, notés chaque fois que Steam donne une liste de jeux.
+#[derive(Default)]
+pub struct KnownIcons(Mutex<IconNames>);
+
+impl KnownIcons {
+    pub fn add<'a>(&self, games: impl IntoIterator<Item = &'a Game>) {
+        let mut names = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        names.extend(games.into_iter().map(|game| (game.app_id, game.icon.clone())));
+    }
+
+    fn names(&self) -> IconNames {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+}
+
 /// Début de l'adresse d'une image importée, suivi de son numéro.
 const IMPORT: &str = "import:";
 
@@ -99,6 +116,8 @@ pub struct Place {
 pub struct CustomImages {
     folder: PathBuf,
     images: Vec<CustomImage>,
+    /// Jeux dont Steam a remis l'icône d'origine.
+    lost_icons: Vec<u32>,
 }
 
 fn storage(error: impl ToString) -> Error {
@@ -108,7 +127,8 @@ fn storage(error: impl ToString) -> Error {
 pub fn library(app: &AppHandle) -> Result<SteamLibrary> {
     let steam = accounts::steam_path().ok_or(Error::SteamNotFound)?;
     let steam_id = Settings::load(app).steam_id.ok_or(Error::InvalidSteamId)?;
-    SteamLibrary::open(&steam, &steam_id, &app.path().app_data_dir().map_err(storage)?)
+    let data = app.path().app_data_dir().map_err(storage)?;
+    SteamLibrary::open(&steam, &steam_id, &data, app.state::<KnownIcons>().names())
 }
 
 /// Télécharge toutes les images avant d'en utiliser une, pour ne rien faire à moitié.
@@ -133,6 +153,8 @@ pub fn serve(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
             "portrait" => Slot::Portrait,
             "landscape" => Slot::Landscape,
             "hero" => Slot::Hero,
+            "logo" => Slot::Logo,
+            "icon" => Slot::Icon,
             _ => return None,
         };
         library(app).ok()?.read(app_id.parse().ok()?, slot)
@@ -155,7 +177,27 @@ pub fn serve(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
 pub fn custom_images(app: AppHandle) -> Result<CustomImages> {
     let library = library(&app)?;
     let _files = files();
-    Ok(CustomImages { folder: library.folder().to_owned(), images: library.custom_images() })
+    Ok(CustomImages {
+        folder: library.folder().to_owned(),
+        images: library.custom_images(),
+        lost_icons: library.lost_icons(),
+    })
+}
+
+/// Remet les icônes que Steam a remplacées par celles d'origine.
+#[tauri::command(async)]
+pub fn put_icons_back(app: AppHandle) -> Result<()> {
+    let library = library(&app)?;
+    let _files = files();
+    library.put_icons_back()
+}
+
+/// Laisse à Steam les icônes qu'il a remises.
+#[tauri::command(async)]
+pub fn forget_lost_icons(app: AppHandle) -> Result<()> {
+    let library = library(&app)?;
+    let _files = files();
+    library.forget_lost_icons()
 }
 
 /// Si la personne l'a demandé, garde une copie des images et remet celles que Steam a perdues.
@@ -244,7 +286,7 @@ pub async fn apply_images(app: AppHandle, app_id: u32, choices: Vec<Choice>) -> 
 pub fn restore_images(app: AppHandle, app_id: u32) -> Result<()> {
     let library = library(&app)?;
     let _files = files();
-    for slot in [Slot::Portrait, Slot::Landscape, Slot::Hero] {
+    for slot in [Slot::Portrait, Slot::Landscape, Slot::Hero, Slot::Logo, Slot::Icon] {
         if library.restore(app_id, slot)? {
             library.forget(app_id, slot)?;
         }
@@ -316,6 +358,9 @@ fn label(slot: Slot, language: Language) -> &'static str {
         (Slot::Landscape, Language::Fr) => "jaquette large",
         (Slot::Hero, Language::En) => "banner",
         (Slot::Hero, Language::Fr) => "bannière",
+        (Slot::Logo, _) => "logo",
+        (Slot::Icon, Language::En) => "icon",
+        (Slot::Icon, Language::Fr) => "icône",
     }
 }
 

@@ -288,10 +288,10 @@
     return () => (unsaved.images = { count: 0, games: [] });
   });
 
-  const putBackGames = $derived.by(() => {
-    const known = [...new Set(customs.putBack.map((place) => names.get(place.app_id)))].filter((name) => name !== undefined);
+  function gameNames(ids: number[]) {
+    const known = [...new Set(ids.map((id) => names.get(id)))].filter((name) => name !== undefined);
     return known.length > 4 ? [...known.slice(0, 4), "…"] : known;
-  });
+  }
 
   function endTour() {
     tour = undefined;
@@ -534,9 +534,16 @@
     {/if}
     {#if customs.putBack.length}
       <div class="toast">
-        <p role="status">{t.putBack.message(customs.putBack.length, putBackGames)}</p>
+        <p role="status">{t.putBack.message(customs.putBack.length, gameNames(customs.putBack.map((place) => place.app_id)))}</p>
         <button class="pill" onclick={() => customs.takeOff()}><Icon name="trash" />{t.putBack.remove}</button>
         <button class="pill primary" onclick={() => (customs.putBack = [])}><Icon name="check" />{t.putBack.keep}</button>
+      </div>
+    {/if}
+    {#if customs.lostIcons.length}
+      <div class="toast">
+        <p role="status">{t.lostIcons.message(customs.lostIcons.length, gameNames(customs.lostIcons))}</p>
+        <button class="pill" onclick={() => customs.answerLostIcons(false)}><Icon name="close" />{t.lostIcons.leave}</button>
+        <button class="pill primary" onclick={() => customs.answerLostIcons(true)}><Icon name="undo" />{t.lostIcons.putBack(customs.lostIcons.length)}</button>
       </div>
     {/if}
     {#if updates.available && !updates.dismissed}

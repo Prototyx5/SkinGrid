@@ -1,5 +1,6 @@
 <script lang="ts">
   import { errorMessage, type Game, type Slot } from "./api";
+  import { ratioOf } from "./crop";
   import type { Customs } from "./customs.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
@@ -19,7 +20,6 @@
   let { customs, games, onopen }: Props = $props();
 
   const t = $derived(i18n.t.preferences);
-  const ratios: Record<Slot, number> = { portrait: 2 / 3, landscape: 460 / 215, hero: 1920 / 620 };
   let saving = $state(false);
   let error = $state("");
   let resetting = $state(false);
@@ -34,7 +34,7 @@
   );
   let box = $state<DOMRectReadOnly>();
   const lines = $derived(
-    arrange(images.map(({ slot }) => ratios[slot]), Math.floor(box?.width ?? 0)).map(({ height, tiles }) => ({
+    arrange(images.map(({ slot }) => ratioOf(slot)), Math.floor(box?.width ?? 0)).map(({ height, tiles }) => ({
       height,
       tiles: tiles.map(({ index, width }) => ({ ...images[index], width })),
     })),
@@ -68,6 +68,7 @@
           {#each tiles as { app_id, slot, game, url, width } (`${app_id} ${slot}`)}
             {#if game}
               <button
+                class={slot}
                 style:width="{width}px"
                 aria-label={t.imageOf(i18n.t.slots[slot], game.name)}
                 title={t.imageOf(i18n.t.slots[slot], game.name)}
@@ -76,7 +77,7 @@
                 <Media src={url} />
               </button>
             {:else}
-              <span style:width="{width}px" title={t.unknownGame}><Media src={url} alt={t.unknownGame} /></span>
+              <span class={slot} style:width="{width}px" title={t.unknownGame}><Media src={url} alt={t.unknownGame} /></span>
             {/if}
           {/each}
         </div>
@@ -159,6 +160,13 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  .mosaic .logo {
+    padding: 10px;
+    background: #5d6573;
+  }
+  .mosaic :is(.logo, .icon) :global(:is(img, video)) {
+    object-fit: scale-down;
   }
   .removal {
     display: flex;

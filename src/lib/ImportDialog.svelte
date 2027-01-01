@@ -1,11 +1,12 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { errorMessage, SLOTS, type GridImage, type Slot } from "./api";
+  import { errorMessage, type GridImage, type Slot } from "./api";
   import {
     closestSlot,
     cropped,
     fits,
     inside,
+    isFree,
     isSmall,
     keepWhole,
     narrowest,
@@ -25,17 +26,19 @@
 
   interface Props {
     source: Source;
+    /** Emplacements que ce jeu peut recevoir. */
+    slots: Slot[];
     /** Emplacement et cadre d'une image déjà placée, que la personne veut modifier. */
     start?: { slot: Slot; crop?: Crop };
     onuse: (image: GridImage, slot: Slot) => void;
     onclose: () => void;
   }
-  let { source, start, onuse, onclose }: Props = $props();
+  let { source, slots, start, onuse, onclose }: Props = $props();
 
   const t = $derived(i18n.t.import);
   const id = $props.id();
   // La fenêtre est recréée pour chaque image.
-  const detected = untrack(() => closestSlot(source));
+  const detected = untrack(() => closestSlot(source, slots));
   let dialog: HTMLDialogElement;
   let picture: HTMLImageElement;
   let slot = $state<Slot>(untrack(() => start?.slot ?? detected));
@@ -158,9 +161,9 @@
     <h2 id="{id}-title">{t.title}</h2>
     <p>{t.where}</p>
     <div class="slots" role="group" aria-label={i18n.t.images.types}>
-      {#each SLOTS as option (option)}
+      {#each slots as option (option)}
         <button aria-pressed={slot === option} title={i18n.t.slotHelp[option]} onclick={() => place(option)}>
-          <span class="shape"><i style:width="{ratioOf(option) < 1 ? 20 : 48}px" style:aspect-ratio={ratioOf(option)}></i></span>
+          <span class="shape"><i class={{ free: isFree(option) }} style:width="{ratioOf(option) < 1 ? 20 : ratioOf(option) === 1 ? 24 : 48}px" style:aspect-ratio={ratioOf(option)}></i></span>
           {i18n.t.slots[option]}
           {#if option === detected}<small>{t.suggested}</small>{/if}
         </button>
@@ -168,7 +171,9 @@
     </div>
 
     <div class="crop">
-      {#if source.animated}
+      {#if isFree(slot)}
+        <p>{t.free}</p>
+      {:else if source.animated}
         <p>{right ? t.right : t.animated}</p>
       {:else}
         <Switch bind:checked={cropping} label={t.crop} />
@@ -356,6 +361,9 @@
   .shape i {
     border: 2px solid currentColor;
     border-radius: 3px;
+  }
+  .shape .free {
+    border-style: dashed;
   }
   .crop {
     display: grid;

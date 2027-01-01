@@ -9,6 +9,8 @@ export interface Source {
   url: string;
   width: number;
   height: number;
+  /** Une bonne partie du fond est transparente. */
+  transparent: boolean;
 }
 
 /** Partie gardée, en pixels de l'image. Sa hauteur vient de la forme de l'emplacement. */
@@ -23,18 +25,29 @@ const SIZES: Record<Slot, { width: number; height: number; max: number }> = {
   portrait: { width: 600, height: 900, max: 1200 },
   landscape: { width: 920, height: 430, max: 1840 },
   hero: { width: 1920, height: 620, max: 3840 },
+  // Un logo garde sa forme : celle-ci ne sert qu'à le montrer parmi les autres images.
+  logo: { width: 640, height: 320, max: 1280 },
+  // Steam la montre en tout petit, mais son cache en garde souvent de plus grandes.
+  icon: { width: 64, height: 64, max: 256 },
 };
 export const ratioOf = (slot: Slot) => SIZES[slot].width / SIZES[slot].height;
 
 /** Écart entre la forme de l'image et celle de l'emplacement. */
 const distance = ({ width, height }: Source, slot: Slot) => Math.abs(Math.log(width / height / ratioOf(slot)));
 
+/** Un logo peut avoir n'importe quelle forme : il n'y a rien à rogner. */
+export const isFree = (slot: Slot) => slot === "logo";
+
 /** Emplacement dont la forme ressemble le plus à celle de l'image. */
-export const closestSlot = (source: Source): Slot =>
-  SLOTS.reduce((best, slot) => (distance(source, slot) < distance(source, best) ? slot : best));
+export function closestSlot(source: Source, slots: readonly Slot[] = SLOTS): Slot {
+  const closest = slots
+    .filter((slot) => !isFree(slot))
+    .reduce((best, slot) => (distance(source, slot) < distance(source, best) ? slot : best));
+  return source.transparent && closest !== "icon" ? "logo" : closest;
+}
 
 /** Un écart de quelques pixels ne se voit pas : Steam le rattrape. */
-export const fits = (source: Source, slot: Slot) => distance(source, slot) < 0.02;
+export const fits = (source: Source, slot: Slot) => isFree(slot) || distance(source, slot) < 0.02;
 
 /** Le plus grand cadre qui tient dans l'image. */
 export const widest = ({ width, height }: Source, slot: Slot) => Math.min(width, height * ratioOf(slot));

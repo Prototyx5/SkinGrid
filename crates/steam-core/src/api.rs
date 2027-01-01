@@ -17,6 +17,9 @@ pub struct Game {
     pub name: String,
     #[serde(default, alias = "playtime_forever")]
     pub playtime_minutes: u32,
+    /// Nom du fichier de son icône. Vide si Steam n'en a pas.
+    #[serde(default, alias = "img_icon_url")]
+    pub icon: String,
 }
 
 impl Game {
@@ -271,6 +274,7 @@ mod tests {
         let names: Vec<_> = games.iter().map(|g| g.name.as_str()).collect();
         assert_eq!(names, ["App 99", "counter-strike", "Portal 2"]);
         assert_eq!(games[2].playtime_minutes, 90);
+        assert_eq!((games[1].icon.as_str(), games[2].icon.as_str()), ("", "x"));
         let request = request.join().unwrap();
         for part in ["key=CLE&", "steamid=76561198000000001", "include_appinfo=true"] {
             assert!(request.contains(part), "{request}");

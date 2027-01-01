@@ -2,8 +2,10 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   customImages,
   errorMessage,
+  forgetLostIcons,
   getPreferences,
   keepImages,
+  putIconsBack,
   removeImages,
   resetImages,
   setKeepImages,
@@ -28,6 +30,8 @@ export class Customs {
   keepError = $state("");
   /** Images que Steam avait perdues et que l'app vient de remettre. */
   putBack = $state.raw<Place[]>([]);
+  /** Jeux dont Steam a remis l'icône d'origine, sans que l'app y touche. */
+  lostIcons = $state.raw<number[]>([]);
 
   /** Dernier retrait, que la personne peut encore annuler. */
   removal = $state.raw<Removal & { game?: string; slots?: Slot[] }>();
@@ -57,13 +61,15 @@ export class Customs {
 
   async #read() {
     try {
-      const { images } = await customImages();
+      const { images, lost_icons } = await customImages();
+      this.lostIcons = lost_icons;
       this.error = "";
       this.#images = new Map(images.map((image) => [key(image.app_id, image.slot), image]));
     } catch (e) {
       // Steam absent ou compte jamais utilisé ici : l'app montre les images d'origine.
       this.error = errorMessage(e);
       this.#images = new Map();
+      this.lostIcons = [];
     }
   }
 
@@ -100,6 +106,20 @@ export class Customs {
       steam.changed();
     } catch (e) {
       this.keepError = errorMessage(e);
+    }
+    await this.#read();
+  }
+
+  /** Remet les icônes que Steam a remplacées, ou les lui laisse. */
+  async answerLostIcons(wanted: boolean) {
+    this.lostIcons = [];
+    try {
+      if (wanted) {
+        await putIconsBack();
+        steam.changed();
+      } else await forgetLostIcons();
+    } catch (e) {
+      this.removalError = errorMessage(e);
     }
     await this.#read();
   }

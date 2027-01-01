@@ -15,11 +15,13 @@ export const en = {
 
   linkFailed: (target: string) => ` Couldn't open ${target}.`,
 
-  slots: { portrait: "Cover", landscape: "Wide cover", hero: "Banner" },
+  slots: { portrait: "Cover", landscape: "Wide cover", hero: "Banner", logo: "Logo", icon: "Icon" },
   slotHelp: {
     portrait: "Vertical image in the library (“grid” on SteamGridDB)",
     landscape: "Wide image of recent games (“horizontal grid” on SteamGridDB)",
     hero: "Big image at the top of the game page (“hero” on SteamGridDB)",
+    logo: "Name of the game, over the banner (“logo” on SteamGridDB)",
+    icon: "Small image in the list of games (“icon” on SteamGridDB). Steam may replace it: SkinGrid then offers to put it back.",
   },
 
   header: {
@@ -42,7 +44,13 @@ export const en = {
     changes: "Show",
     all: "All games",
     unchanged: "Not customized yet",
-    without: { portrait: "No custom cover", landscape: "No custom wide cover", hero: "No custom banner" },
+    without: {
+      portrait: "No custom cover",
+      landscape: "No custom wide cover",
+      hero: "No custom banner",
+      logo: "No custom logo",
+      icon: "No custom icon",
+    },
     searching: "Looking for games with images…",
     noMatch: "No games found",
     clearFilters: "Show all",
@@ -81,6 +89,7 @@ export const en = {
     unchoose: "Deselect",
     types: "Image type",
     none: "No images with these filters",
+    noIcon: "Steam has no icon for this game",
     nsfwOnly: "NSFW only",
     animated: "Animated images",
     list: "Available images",
@@ -91,8 +100,19 @@ export const en = {
     displayHelp: "Filters and sort order",
     noAnimated: "No animated images",
     style: "Style",
-    styles: { alternate: "Alternate", white_logo: "White logo", no_logo: "No logo", blurred: "Blurred", material: "Minimal" },
+    styles: {
+      alternate: "Alternate",
+      white_logo: "White logo",
+      no_logo: "No logo",
+      blurred: "Blurred",
+      material: "Minimal",
+      official: "Official",
+      white: "White",
+      black: "Black",
+      custom: "Custom",
+    },
     coversOnly: "Covers only",
+    logosOnly: "Logos only",
     sort: "Sort by",
     sorts: { site: "SteamGridDB order", newest: "Newest first", largest: "Largest first" },
     removeFilter: (filter: string) => `Remove filter: ${filter}`,
@@ -118,6 +138,7 @@ export const en = {
     frame: "Frame: arrow keys to move, + and − to resize",
     size: "Frame size",
     right: "Already the right shape",
+    free: "A logo keeps its shape",
     wrong: "Wrong shape: Steam may cut or stretch it.",
     animated: "Animated images can't be cropped. Steam may cut or stretch it.",
     result: (width: number, height: number) => `${width} × ${height}`,
@@ -289,6 +310,13 @@ export const en = {
     done: "Steam is restarting",
   },
 
+  lostIcons: {
+    message: (count: number, games: string[]) =>
+      `Steam put back ${count > 1 ? `${count} original icons` : "1 original icon"}${games.length ? `: ${games.join(", ")}` : ""}.`,
+    leave: "Leave",
+    putBack: (count: number): string => (count > 1 ? "Use my icons again" : "Use my icon again"),
+  },
+
   putBack: {
     message: (count: number, games: string[]) =>
       `Steam had lost ${count === 1 ? "1 image, SkinGrid put it back" : `${count} images, SkinGrid put them back`}${games.length ? `: ${games.join(", ")}` : ""}.`,
@@ -325,7 +353,7 @@ export const en = {
       source: ["Family", "The games your Steam family shares."],
       slots: [
         "Image types",
-        "Cover: in the library. Wide cover: in recent games. Banner: at the top of the game page.",
+        "Cover: in the library. Wide cover: in recent games. Banner: at the top of the game page, with the logo over it. Icon: in the list of games.",
       ],
       import: ["Import", "Takes an image from your PC, cropped if needed."],
       filters: ["Filters and size", "Styles, NSFW, animated images and sort order. Next to it, the image size."],
@@ -352,6 +380,7 @@ export const en = {
     account_not_on_computer: "This account has never been used on this PC. Sign in with it in Steam first.",
     game_running: "A game is running. Quit it before restarting Steam.",
     steam_still_open: "Steam didn't close. Close it yourself and try again.",
+    no_icon: "Steam has no icon for this game.",
     unknown_image: "Unreadable image. It must be a PNG, JPEG or WebP.",
     rate_limited: "Too many requests. Try again in a few minutes.",
     timeout: "The server isn't responding. Try again later.",

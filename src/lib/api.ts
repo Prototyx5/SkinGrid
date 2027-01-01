@@ -8,6 +8,8 @@ export interface Game {
   playtime_minutes: number;
   /** Membres de la famille qui possèdent ce jeu. */
   owners?: string[];
+  /** Nom de son icône. Vide : Steam n'en a pas, et il n'y a rien à remplacer. */
+  icon: string;
 }
 
 export interface AppError {
@@ -30,7 +32,7 @@ export interface Setup {
 }
 
 /** Dans l'ordre des onglets. */
-export const SLOTS = ["portrait", "landscape", "hero"] as const;
+export const SLOTS = ["portrait", "landscape", "hero", "logo", "icon"] as const;
 export type Slot = (typeof SLOTS)[number];
 
 export interface Filters {
@@ -39,12 +41,19 @@ export interface Filters {
 }
 
 /** Styles de SteamGridDB, dans l'ordre du site. `material` y est affiché « Minimal ». */
-export const STYLES = ["alternate", "white_logo", "no_logo", "blurred", "material"] as const;
+const IMAGE_STYLES = ["alternate", "white_logo", "no_logo", "blurred", "material"] as const;
+const LOGO_STYLES = ["official", "white", "black", "custom"] as const;
+export const STYLES = [...IMAGE_STYLES, ...LOGO_STYLES] as const;
 export type Style = (typeof STYLES)[number];
 
-/** Styles qui n'existent que pour les jaquettes : ils ne cachent aucune bannière. */
-const COVER_ONLY: readonly Style[] = ["white_logo", "no_logo"];
-export const hasStyle = (slot: Slot, style: Style) => slot !== "hero" || !COVER_ONLY.includes(style);
+/** Styles à proposer dans un onglet. Les logos et les icônes ont les leurs. */
+export const stylesOf = (slot: Slot): readonly Style[] =>
+  slot === "logo" || slot === "icon" ? LOGO_STYLES : IMAGE_STYLES;
+
+/** Styles proposés dans ces onglets, mais qui n'y existent pas : ils n'y cachent rien. */
+const ABSENT: Partial<Record<Slot, readonly Style[]>> = { hero: ["white_logo", "no_logo"], icon: ["white", "black"] };
+export const hasStyle = (slot: Slot, style: Style) =>
+  stylesOf(slot).includes(style) && !ABSENT[slot]?.includes(style);
 
 export interface GridImage {
   id: number;
@@ -123,7 +132,11 @@ export interface Place {
   slot: Slot;
 }
 
-export const customImages = () => invoke<{ folder: string; images: CustomImage[] }>("custom_images");
+export const customImages = () => invoke<{ folder: string; images: CustomImage[]; lost_icons: number[] }>("custom_images");
+/** Remet les icônes que Steam a remplacées par celles d'origine. */
+export const putIconsBack = () => invoke<void>("put_icons_back");
+/** Laisse à Steam les icônes qu'il a remises. */
+export const forgetLostIcons = () => invoke<void>("forget_lost_icons");
 /** Renvoie les images que Steam avait perdues et que l'app vient de remettre. */
 export const keepImages = () => invoke<Place[]>("keep_images");
 export const setKeepImages = (keep: boolean) => invoke<void>("set_keep_images", { keep });
@@ -179,11 +192,32 @@ export async function importImage(): Promise<Source | null> {
   if (!imported) return null;
   const url = importedUrl(imported.number);
   const picture = new Image();
+  // Sans cela, les pixels de l'image ne pourraient pas être lus.
+  picture.crossOrigin = "anonymous";
   picture.src = url;
   try {
     await picture.decode();
   } catch {
     throw { kind: "unknown_image", detail: "" } satisfies AppError;
   }
-  return { ...imported, url, width: picture.naturalWidth, height: picture.naturalHeight };
+  return {
+    ...imported,
+    url,
+    width: picture.naturalWidth,
+    height: picture.naturalHeight,
+    transparent: isTransparent(picture),
+  };
+}
+
+/** Un logo se reconnaît à son fond transparent. Une petite copie suffit pour le voir. */
+function isTransparent(picture: HTMLImageElement) {
+  const size = 48;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const context = canvas.getContext("2d")!;
+  context.drawImage(picture, 0, 0, size, size);
+  const { data } = context.getImageData(0, 0, size, size);
+  let clear = 0;
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 128) clear++;
+  return clear > (size * size) / 20;
 }

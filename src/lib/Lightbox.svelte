@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { fade } from "svelte/transition";
-  import type { GridImage } from "./api";
+  import type { GridImage, Slot } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import { isVideo } from "./media";
@@ -14,6 +14,7 @@
     slot: string;
     /** Forme habituelle de ce type, pour les images dont la taille n'est pas connue. */
     ratio: string;
+    kind: Slot;
     images: GridImage[];
     /** Il reste des images à charger : une carte de plus, au bout, va chercher la suite. */
     hasMore: boolean;
@@ -26,7 +27,7 @@
     onchoose: (image: GridImage) => void;
     onclose: () => void;
   }
-  let { game, slot, ratio, images, hasMore, loading, error, onmore, start, chosenId, onchoose, onclose }: Props = $props();
+  let { game, slot, ratio, kind, images, hasMore, loading, error, onmore, start, chosenId, onchoose, onclose }: Props = $props();
 
   const t = $derived(i18n.t.viewer);
   let dialog: HTMLDialogElement;
@@ -71,7 +72,9 @@
   function size({ width: w, height: h }: GridImage) {
     const [x, y] = ratio.split("/").map(Number);
     const shape = w && h ? w / h : x / y;
-    const wide = Math.min(width * 0.72, Math.max(height - 216, 0) * shape);
+    // Agrandie davantage, une petite image ne montrerait que ses pixels.
+    const sharp = (kind === "logo" || kind === "icon") && w ? Math.max(w * 2, 128) : Infinity;
+    const wide = Math.min(width * 0.72, Math.max(height - 216, 0) * shape, sharp);
     return { width: Math.round(wide), height: Math.round(wide / shape) };
   }
 
@@ -185,7 +188,7 @@
     {#each cards as card (card.image?.id ?? "more")}
       <!-- Le clavier et les lecteurs d'écran passent par les flèches de la barre. -->
       <button
-        class={["card", { current: card.distance === 0, away: card.distance === 3, more: !card.image }]}
+        class={["card", kind, { current: card.distance === 0, away: card.distance === 3, more: !card.image }]}
         style:width="{card.width}px"
         style:height="{card.height}px"
         style:transform="translate({Math.round((width - card.width) / 2 + card.x)}px, {Math.round((height - 48 - card.height) / 2)}px) scale({card.scale})"
@@ -290,6 +293,13 @@
   }
   .card:not(.current):hover {
     filter: brightness(0.7);
+  }
+  /* Le même gris que dans la liste, pour les logos blancs comme pour les noirs. */
+  .logo:not(.more) {
+    background: #5d6573;
+  }
+  .logo :is(.full, .thumb) {
+    padding: 5%;
   }
   .current {
     cursor: default;

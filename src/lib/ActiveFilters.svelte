@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { hasStyle, type Filters, type Slot, type Style } from "./api";
+  import { hasStyle, stylesOf, type Filters, type Slot, type Style } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
 
@@ -14,7 +14,7 @@
 
   /** Filtres qui cachent des images : ils restent visibles une fois le panneau fermé. */
   const active = $derived([
-    ...styles.map((style) => ({
+    ...styles.filter((style) => stylesOf(slot).includes(style)).map((style) => ({
       label: t.styles[style],
       idle: !hasStyle(slot, style),
       remove: () => (styles = styles.filter((other) => other !== style)),
@@ -31,7 +31,7 @@
       <button
         class={{ idle }}
         aria-label={t.removeFilter(label)}
-        title={idle ? `${t.removeFilter(label)} (${t.coversOnly})` : t.removeFilter(label)}
+        title={idle ? `${t.removeFilter(label)} (${slot === "icon" ? t.logosOnly : t.coversOnly})` : t.removeFilter(label)}
         onclick={remove}
       >
         {label}<Icon name="close" />
@@ -62,7 +62,7 @@
   button:hover {
     background: #3a4d78;
   }
-  /* Ce style n'existe pas pour les bannières : il ne cache rien dans cet onglet. */
+  /* Ce style n'existe pas pour ce type d'image : il ne cache rien dans cet onglet. */
   .idle {
     background: #21252d;
     color: var(--muted);

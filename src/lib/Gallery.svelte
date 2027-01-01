@@ -48,6 +48,9 @@
     portrait: { ratio: "2 / 3", small: "130px", large: "190px" },
     landscape: { ratio: "460 / 215", small: "220px", large: "340px" },
     hero: { ratio: "1920 / 620", small: "300px", large: "460px" },
+    logo: { ratio: "2 / 1", small: "220px", large: "340px" },
+    // Assez grand pour la marque « Dans Steam » et les deux boutons.
+    icon: { ratio: "1 / 1", small: "130px", large: "190px" },
   };
   // L'ordre des onglets est aussi celui dans lequel on cherche le premier qui a des images.
   // Le composant est recréé à chaque jeu ouvert : `game` ne change pas ici.
@@ -73,8 +76,10 @@
   let zoomed = $state<number>();
   /** Onglet demandé par la personne. Il cède la place s'il est vide. */
   let wanted = $state(untrack(() => slots.find(({ id }) => id === start)));
+  /** Steam n'a pas d'icône pour ce jeu : aucune ne pourrait prendre sa place. */
+  const isMissing = (id: Slot) => id === "icon" && !game.icon;
   /** Une image choisie ou déjà dans Steam compte, même si SteamGridDB n'a rien. */
-  const isEmpty = ({ id, list }: (typeof slots)[number]) => list.empty && !chosen[id] && !current(id);
+  const isEmpty = ({ id, list }: (typeof slots)[number]) => isMissing(id) || (list.empty && !chosen[id] && !current(id));
   const slot = $derived(
     wanted && !isEmpty(wanted) ? wanted : (slots.find((option) => !isEmpty(option)) ?? slots[0]),
   );
@@ -121,7 +126,9 @@
     const current = $state.snapshot(filters);
     const wantedStyles = $state.snapshot(styles);
     untrack(() =>
-      slots.forEach(({ id, list }) => list.show(current, wantedStyles.filter((style) => hasStyle(id, style)))),
+      slots
+        .filter(({ id }) => !isMissing(id))
+        .forEach(({ id, list }) => list.show(current, wantedStyles.filter((style) => hasStyle(id, style)))),
     );
   });
 
@@ -145,32 +152,34 @@
   >
 {/snippet}
 
-<div class="bar">
-  <div class="tabs slots" role="group" aria-label={t.types} data-tour="slots">
-    {#each slots as option (option.id)}
-      <button
-        aria-pressed={slot.id === option.id}
-        disabled={isEmpty(option)}
-        title={isEmpty(option) ? t.none : i18n.t.slotHelp[option.id]}
-        onclick={() => (wanted = option)}
-        >{i18n.t.slots[option.id]}{#if chosen[option.id]}<i class="dot" title={t.chosen}
-            ><span class="hidden-text">{t.chosen}</span></i
-          >{/if}</button
-      >
-    {/each}
-  </div>
-  <button class="pill" disabled={importing} aria-busy={importing} title={t.importHelp} data-tour="import" onclick={pickImage}>
-    <Icon name={importing ? "spinner" : "folder"} /><span class="optional">{t.import}</span>
-  </button>
-  <div class="view" data-tour="filters">
-    <div class="filters"><ImageFilters bind:filters bind:styles bind:sort slot={slot.id} /></div>
-    <div class="tabs sizes" role="group" aria-label={t.size}>
-      <button aria-pressed={!large} aria-label={t.small} title={t.small} onclick={() => resize(false)}>
-        <Icon name="small" />
-      </button>
-      <button aria-pressed={large} aria-label={t.large} title={t.large} onclick={() => resize(true)}>
-        <Icon name="large" />
-      </button>
+<div class="bar-box">
+  <div class="bar">
+    <div class="tabs slots" role="group" aria-label={t.types} data-tour="slots">
+      {#each slots as option (option.id)}
+        <button
+          aria-pressed={slot.id === option.id}
+          disabled={isEmpty(option)}
+          title={isMissing(option.id) ? t.noIcon : isEmpty(option) ? t.none : i18n.t.slotHelp[option.id]}
+          onclick={() => (wanted = option)}
+          >{i18n.t.slots[option.id]}{#if chosen[option.id]}<i class="dot" title={t.chosen}
+              ><span class="hidden-text">{t.chosen}</span></i
+            >{/if}</button
+        >
+      {/each}
+    </div>
+    <button class="pill import-button" disabled={importing} aria-busy={importing} title={t.importHelp} data-tour="import" onclick={pickImage}>
+      <Icon name={importing ? "spinner" : "folder"} /><span class="optional">{t.import}</span>
+    </button>
+    <div class="view" data-tour="filters">
+      <div class="filters"><ImageFilters bind:filters bind:styles bind:sort slot={slot.id} /></div>
+      <div class="tabs sizes" role="group" aria-label={t.size}>
+        <button aria-pressed={!large} aria-label={t.small} title={t.small} onclick={() => resize(false)}>
+          <Icon name="small" />
+        </button>
+        <button aria-pressed={large} aria-label={t.large} title={t.large} onclick={() => resize(true)}>
+          <Icon name="large" />
+        </button>
+      </div>
     </div>
   </div>
 </div>
@@ -179,7 +188,7 @@
 {#if importError}<p class="import" role="alert">{importError}</p>{/if}
 
 <section
-  class="results"
+  class={["results", slot.id]}
   bind:this={results}
   style:--tile={large ? slot.large : slot.small}
   aria-label={t.list}
@@ -265,6 +274,7 @@
 {#if placing}
   <ImportDialog
     source={placing.source}
+    slots={SLOTS.filter((id) => !isMissing(id))}
     start={placing.from && { slot: placing.from, crop: imported?.source?.crop }}
     onuse={use}
     onclose={() => (placing = undefined)}
@@ -275,6 +285,7 @@
     game={game.name}
     slot={i18n.t.slots[slot.id]}
     ratio={slot.ratio}
+    kind={slot.id}
     images={list.images}
     hasMore={list.hasMore}
     loading={list.loading}
@@ -323,6 +334,37 @@
     align-items: center;
     gap: 6px 12px;
     padding: 0 32px 0 8px;
+  }
+  .bar-box {
+    flex: none;
+    container-type: inline-size;
+    /* Le panneau des filtres passe au-dessus des images. */
+    position: relative;
+    z-index: 1;
+  }
+  /* Tout reste sur une ligne dans une fenêtre de taille ordinaire. */
+  @container (width < 960px) {
+    .bar,
+    .view {
+      gap: 6px 8px;
+    }
+    .slots button {
+      padding: 0 8px;
+    }
+  }
+  @container (width < 825px) {
+    .import-button {
+      width: 44px;
+      padding: 0;
+      gap: 0;
+    }
+    .import-button .optional {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
   :global(.compact) .results {
     --tile-min: calc(var(--tile) * 0.75);
@@ -395,6 +437,17 @@
     height: 100%;
     object-fit: cover;
     border-radius: inherit;
+  }
+  /* Entiers, et jamais agrandis : une icône de 32 pixels deviendrait floue. */
+  :is(.logo, .icon) .tile :global(:is(img, video)) {
+    object-fit: scale-down;
+  }
+  .logo .pick {
+    padding: 14px;
+  }
+  /* Un logo est souvent tout blanc ou tout noir : les deux se voient sur ce gris. */
+  .logo .tile {
+    background: #5d6573;
   }
   .badge {
     display: flex;

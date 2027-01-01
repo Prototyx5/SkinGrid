@@ -36,6 +36,8 @@ pub enum Error {
     GameRunning,
     #[error("Steam did not close")]
     SteamStillOpen,
+    #[error("Steam has no icon for this game")]
+    NoIcon,
     #[error("this file is not a usable image")]
     UnknownImage,
     #[error("too many requests")]
@@ -71,6 +73,7 @@ impl Error {
             Error::AccountNotOnComputer => "account_not_on_computer",
             Error::GameRunning => "game_running",
             Error::SteamStillOpen => "steam_still_open",
+            Error::NoIcon => "no_icon",
             Error::UnknownImage => "unknown_image",
             Error::RateLimited => "rate_limited",
             Error::Status(_) => "status",

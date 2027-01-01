@@ -1,6 +1,11 @@
 //! Enregistrement des images : dans la bibliothèque Steam ou dans un dossier choisi.
 
-use crate::{http, steamgriddb::Slot, Error, Result};
+use crate::{
+    http,
+    icons::{self, IconNames, Icons},
+    steamgriddb::Slot,
+    Error, Result,
+};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -17,8 +22,11 @@ const MAX_SIZE: usize = 150 * 1024 * 1024;
 /// Steam numérote à partir d'ici les jeux ajoutés à la main, qui n'ont pas d'image d'origine.
 const NON_STEAM: u32 = 1 << 31;
 const EXTENSIONS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
+/// Place que Steam donne au logo tant que personne n'en choisit une autre. Le retour à la ligne,
+/// que Steam n'écrit pas, distingue ce fichier d'un réglage de la personne.
+const LOGO_POSITION: &[u8] = b"{\"nVersion\":1,\"logoPosition\":{\"pinnedPosition\":\"BottomLeft\",\"nWidthPct\":50,\"nHeightPct\":50}}\n";
 
-fn storage(error: io::Error) -> Error {
+pub(crate) fn storage(error: io::Error) -> Error {
     Error::Storage(error.to_string())
 }
 
@@ -27,6 +35,8 @@ enum Format {
     Png,
     Jpeg,
     Webp,
+    /// Icônes de SteamGridDB seulement.
+    Ico,
 }
 
 /// Image téléchargée dont le contenu a été reconnu.
@@ -42,6 +52,7 @@ impl Artwork {
             [0x89, b'P', b'N', b'G', ..] => Format::Png,
             [0xff, 0xd8, 0xff, ..] => Format::Jpeg,
             [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Format::Webp,
+            [0, 0, 1, 0, ..] => Format::Ico,
             _ => return Err(Error::UnknownImage),
         };
         Ok(Self { bytes, format })
@@ -54,7 +65,8 @@ impl Artwork {
         if size > MAX_SIZE as u64 {
             return Err(Error::UnknownImage);
         }
-        Self::from_bytes(fs::read(path).map_err(|_| Error::UnknownImage)?)
+        let artwork = Self::from_bytes(fs::read(path).map_err(|_| Error::UnknownImage)?)?;
+        if artwork.format == Format::Ico { Err(Error::UnknownImage) } else { Ok(artwork) }
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -66,6 +78,7 @@ impl Artwork {
             Format::Png => "image/png",
             Format::Jpeg => "image/jpeg",
             Format::Webp => "image/webp",
+            Format::Ico => "image/x-icon",
         }
     }
 
@@ -91,7 +104,7 @@ impl Artwork {
                 self.bytes.get(12..16) == Some(b"VP8X")
                     && self.bytes.get(20).is_some_and(|flags| flags & 0b10 != 0)
             }
-            Format::Jpeg => false,
+            Format::Jpeg | Format::Ico => false,
         }
     }
 
@@ -132,6 +145,7 @@ impl Artwork {
             Format::Png => "png",
             Format::Jpeg => "jpg",
             Format::Webp => "webp",
+            Format::Ico => "ico",
         };
         let base = format!("{} - {label}", file_name(game));
         for number in 1.. {
@@ -219,6 +233,8 @@ pub struct SteamLibrary {
     backups: PathBuf,
     kept: PathBuf,
     removed: PathBuf,
+    cache: PathBuf,
+    icons: Icons,
 }
 
 /// Dossier où attendent les images retirées, tant que l'app est ouverte.
@@ -228,12 +244,13 @@ fn removed_folder(data: &Path) -> PathBuf {
 
 /// Efface pour de bon les images retirées pendant l'utilisation précédente de l'app.
 pub fn purge_removed(data: &Path) -> Result<()> {
-    remove_folder(&removed_folder(data))
+    remove_folder(&removed_folder(data))?;
+    icons::purge_removed(data)
 }
 
 impl SteamLibrary {
     /// `data` est le dossier où l'app garde ses copies d'images.
-    pub fn open(steam: &Path, steam_id: &str, data: &Path) -> Result<Self> {
+    pub fn open(steam: &Path, steam_id: &str, data: &Path, icons: IconNames) -> Result<Self> {
         let account = steam_id
             .parse::<u64>()
             .ok()
@@ -249,6 +266,8 @@ impl SteamLibrary {
             backups: data.join("backups").join(&account),
             kept: data.join("kept").join(&account),
             removed: removed_folder(data).join(account),
+            cache: steam.join("appcache").join("librarycache"),
+            icons: Icons::open(steam, data, icons),
         })
     }
 
@@ -261,6 +280,8 @@ impl SteamLibrary {
             Slot::Portrait => format!("{app_id}p"),
             Slot::Landscape => app_id.to_string(),
             Slot::Hero => format!("{app_id}_hero"),
+            Slot::Logo => format!("{app_id}_logo"),
+            Slot::Icon => format!("{app_id}_icon"),
         }
     }
 
@@ -297,6 +318,12 @@ impl SteamLibrary {
         artwork: &Artwork,
         image: Option<u64>,
     ) -> Result<()> {
+        if slot == Slot::Icon {
+            return self.icons.apply(app_id, artwork, image);
+        }
+        if artwork.format == Format::Ico {
+            return Err(Error::UnknownImage);
+        }
         fs::create_dir_all(&self.grid).map_err(storage)?;
         let current = self.current(app_id, slot);
         let folder = self.backup_folder(app_id, slot);
@@ -324,11 +351,39 @@ impl SteamLibrary {
         let state = serde_json::to_vec(&backup).map_err(|e| Error::Storage(e.to_string()))?;
         fs::write(folder.join(BACKUP_FILE), state).map_err(storage)?;
         self.remove(&current)?;
-        fs::rename(temporary, self.grid.join(format!("{stem}.{extension}"))).map_err(storage)
+        fs::rename(temporary, self.grid.join(format!("{stem}.{extension}"))).map_err(storage)?;
+        self.place_logo(app_id, slot)
+    }
+
+    /// Steam n'affiche pas un logo dont il ignore la place, ce qui arrive aux jeux sans logo officiel.
+    /// La place par défaut est alors écrite, puis effacée avec le logo.
+    fn place_logo(&self, app_id: u32, slot: Slot) -> Result<()> {
+        if slot != Slot::Logo {
+            return Ok(());
+        }
+        let position = self.grid.join(format!("{app_id}.json"));
+        if self.current(app_id, slot).is_empty() {
+            if fs::read(&position).is_ok_and(|content| content == LOGO_POSITION) {
+                fs::remove_file(position).map_err(storage)?;
+            }
+        } else if !position.exists() && !self.has_official_logo(app_id) {
+            fs::write(position, LOGO_POSITION).map_err(storage)?;
+        }
+        Ok(())
+    }
+
+    /// Steam range le logo officiel dans le dossier du jeu, ou dans un de ses sous-dossiers.
+    fn has_official_logo(&self, app_id: u32) -> bool {
+        let folder = self.cache.join(app_id.to_string());
+        let inside = names(&folder).into_iter().map(|name| folder.join(name));
+        std::iter::once(folder.clone()).chain(inside).any(|folder| folder.join("logo.png").is_file())
     }
 
     /// Remet l'image d'avant l'app. Renvoie faux s'il n'y a rien à rétablir.
     pub fn restore(&self, app_id: u32, slot: Slot) -> Result<bool> {
+        if slot == Slot::Icon {
+            return self.icons.restore(app_id);
+        }
         let Some(backup) = self.backup(app_id, slot) else {
             return Ok(false);
         };
@@ -341,6 +396,7 @@ impl SteamLibrary {
             applied.into_iter().filter(|name| !backup.originals.contains(name)).collect();
         self.remove(&leftover)?;
         fs::remove_dir_all(folder).map_err(storage)?;
+        self.place_logo(app_id, slot)?;
         Ok(true)
     }
 
@@ -369,6 +425,15 @@ impl SteamLibrary {
     }
 
     pub fn custom_images(&self) -> Vec<CustomImage> {
+        let icons = self.icons.list().into_iter().map(|icon| CustomImage {
+            app_id: icon.app_id,
+            slot: Slot::Icon,
+            modified: icon.modified,
+            restorable: true,
+            had_previous: false,
+            image: icon.image,
+            non_steam: false,
+        });
         self.files()
             .into_iter()
             .map(|((app_id, slot), file)| {
@@ -383,11 +448,17 @@ impl SteamLibrary {
                     non_steam: app_id >= NON_STEAM,
                 }
             })
+            .chain(icons)
             .collect()
     }
 
     /// Contenu et type de l'image personnalisée d'un emplacement.
     pub fn read(&self, app_id: u32, slot: Slot) -> Option<(Vec<u8>, &'static str)> {
+        if slot == Slot::Icon {
+            let icon = self.icons.read(app_id)?;
+            let mime = icon.mime();
+            return Some((icon.bytes, mime));
+        }
         let newest = self
             .current(app_id, slot)
             .into_iter()
@@ -425,6 +496,7 @@ impl SteamLibrary {
                     let target = self.grid.join(&name);
                     copy(&copied, &target)?;
                     kept.insert(name, stamp(&fs::metadata(target).map_err(storage)?));
+                    self.place_logo(key.0, key.1)?;
                     put_back.push(key);
                 }
                 Some((_, Some(file))) if file.name == name => {}
@@ -436,6 +508,7 @@ impl SteamLibrary {
             }
         }
         self.write_kept(&kept)?;
+        put_back.extend(self.icons.put_back()?.into_iter().map(|app_id| (app_id, Slot::Icon)));
         put_back.sort();
         Ok(put_back)
     }
@@ -454,8 +527,26 @@ impl SteamLibrary {
 
     /// Retire de Steam une image que l'app y a remise, et n'y revient plus.
     pub fn take_off(&self, app_id: u32, slot: Slot) -> Result<()> {
+        if slot == Slot::Icon {
+            return self.icons.restore(app_id).map(drop);
+        }
         self.forget(app_id, slot)?;
-        self.remove(&self.current(app_id, slot))
+        self.remove(&self.current(app_id, slot))?;
+        self.place_logo(app_id, slot)
+    }
+
+    /// Jeux dont Steam a remis l'icône d'origine.
+    pub fn lost_icons(&self) -> Vec<u32> {
+        self.icons.lost()
+    }
+
+    pub fn put_icons_back(&self) -> Result<()> {
+        self.icons.put_back().map(drop)
+    }
+
+    /// Laisse à Steam les icônes qu'il a remises.
+    pub fn forget_lost_icons(&self) -> Result<()> {
+        self.icons.forget_lost()
     }
 
     /// Efface toutes les copies gardées. Les images de Steam ne changent pas.
@@ -496,6 +587,14 @@ impl SteamLibrary {
             // Un emplacement peut avoir plusieurs fichiers : il compte pour une seule image.
             *places.entry(place).or_insert(true) &= moved;
         }
+        for (app_id, slot) in places.keys() {
+            // Sans logo, une place qui reste ne gêne pas.
+            let _ = self.place_logo(*app_id, *slot);
+        }
+        self.icons.purge_removed()?;
+        for icon in self.icons.list().iter().filter(|icon| wanted((icon.app_id, Slot::Icon))) {
+            places.insert((icon.app_id, Slot::Icon), self.icons.remove(icon.app_id).is_ok());
+        }
         let removed = places.values().filter(|moved| **moved).count();
         Ok(Removal { removed, failed: places.len() - removed })
     }
@@ -504,10 +603,11 @@ impl SteamLibrary {
     pub fn undo_removal(&self) -> Result<()> {
         let taken = self.files();
         for name in names(&self.removed) {
-            if parse_name(&name).is_some_and(|place| !taken.contains_key(&place)) {
-                move_file(&self.removed.join(&name), &self.grid.join(&name)).map_err(storage)?;
-            }
+            let Some(place) = parse_name(&name).filter(|place| !taken.contains_key(place)) else { continue };
+            move_file(&self.removed.join(&name), &self.grid.join(&name)).map_err(storage)?;
+            self.place_logo(place.0, place.1)?;
         }
+        self.icons.undo_removal()?;
         remove_folder(&self.removed)
     }
 
@@ -530,7 +630,7 @@ fn names(folder: &Path) -> Vec<String> {
     entries.filter_map(|entry| entry.file_name().into_string().ok()).collect()
 }
 
-fn remove_folder(folder: &Path) -> Result<()> {
+pub(crate) fn remove_folder(folder: &Path) -> Result<()> {
     match fs::remove_dir_all(folder) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(storage(error)),
         _ => Ok(()),
@@ -557,6 +657,8 @@ fn parse_name(name: &str) -> Option<(u32, Slot)> {
     }
     let (id, slot) = if let Some(id) = stem.strip_suffix("_hero") {
         (id, Slot::Hero)
+    } else if let Some(id) = stem.strip_suffix("_logo") {
+        (id, Slot::Logo)
     } else if let Some(id) = stem.strip_suffix('p') {
         (id, Slot::Portrait)
     } else {
@@ -565,7 +667,7 @@ fn parse_name(name: &str) -> Option<(u32, Slot)> {
     Some((id.parse().ok()?, slot))
 }
 
-fn stamp(data: &fs::Metadata) -> (u64, u64) {
+pub(crate) fn stamp(data: &fs::Metadata) -> (u64, u64) {
     let modified = data.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok());
     (data.len(), modified.map_or(0, |time| time.as_millis() as u64))
 }
@@ -576,7 +678,7 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
     fs::copy(from, &temporary).and_then(|_| fs::rename(&temporary, to)).map_err(storage)
 }
 
-fn fingerprint(bytes: &[u8]) -> String {
+pub(crate) fn fingerprint(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -587,6 +689,8 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     const ID: &str = "76561197960265770"; // compte 42
+
+    const ICON: &str = "0123456789abcdef0123456789abcdef01234567";
 
     struct Folder(PathBuf);
 
@@ -599,7 +703,19 @@ mod tests {
             Self(path)
         }
         fn library(&self) -> SteamLibrary {
-            SteamLibrary::open(&self.0, ID, &self.0.join("data")).unwrap()
+            self.library_with(ICON)
+        }
+        /// `icon` est le nom que Steam donne en ce moment à l'icône du jeu 620.
+        fn library_with(&self, icon: &str) -> SteamLibrary {
+            let icons = IconNames::from([(620, icon.to_owned()), (440, "../../piege".to_owned())]);
+            SteamLibrary::open(&self.0, ID, &self.0.join("data"), icons).unwrap()
+        }
+        fn icon(&self, name: &str) -> PathBuf {
+            self.0.join(format!("appcache/librarycache/620/{name}.jpg"))
+        }
+        fn write_icon(&self, name: &str, content: &[u8]) {
+            fs::create_dir_all(self.icon(name).parent().unwrap()).unwrap();
+            fs::write(self.icon(name), content).unwrap();
         }
         fn write(&self, name: &str, content: &[u8]) {
             let grid = self.0.join("userdata/42/config/grid");
@@ -758,7 +874,7 @@ mod tests {
         folder.write("620p.PNG", &png(7).bytes);
         folder.write("620_hero.jpg", &[0xff, 0xd8, 0xff, 1]);
         folder.write("440.png", &png(8).bytes);
-        for ignored in ["620_logo.png", "620_icon.png", "620.json", "620p.steam-grid.tmp", "notes.png"] {
+        for ignored in ["620_icon.png", "620.json", "620p.steam-grid.tmp", "notes.png"] {
             folder.write(ignored, b"x");
         }
         let library = folder.library();
@@ -885,9 +1001,118 @@ mod tests {
     }
 
     #[test]
+    fn a_logo_gets_a_place_only_when_steam_has_none() {
+        let folder = Folder::new();
+        let library = folder.library();
+        let position = || fs::read(library.folder().join("620.json")).ok();
+
+        library.apply(620, Slot::Logo, &png(1), None).unwrap();
+        assert_eq!(library.custom_images()[0].slot, Slot::Logo);
+        assert_eq!(position().unwrap(), LOGO_POSITION);
+        library.remove_images(&[(620, Slot::Logo)]).unwrap();
+        assert!(folder.files().is_empty());
+        library.undo_removal().unwrap();
+        assert!(position().is_some());
+        library.restore(620, Slot::Logo).unwrap();
+        assert!(folder.files().is_empty());
+
+        // La place choisie dans Steam reste, avec ou sans logo.
+        folder.write("620.json", b"reglage");
+        library.apply(620, Slot::Logo, &png(1), None).unwrap();
+        library.restore(620, Slot::Logo).unwrap();
+        assert_eq!(folder.files(), [file("620.json", b"reglage")]);
+        fs::remove_file(library.folder().join("620.json")).unwrap();
+
+        // Un logo officiel a déjà la sienne.
+        let official = folder.0.join("appcache/librarycache/620/abc");
+        fs::create_dir_all(&official).unwrap();
+        fs::write(official.join("logo.png"), b"x").unwrap();
+        library.apply(620, Slot::Logo, &png(1), None).unwrap();
+        assert!(position().is_none());
+    }
+
+    #[test]
+    fn an_icon_replaces_the_one_steam_reads() {
+        let folder = Folder::new();
+        folder.write_icon(ICON, b"officielle");
+        let library = folder.library();
+        let shown = || fs::read(folder.icon(ICON)).unwrap();
+
+        let ico = Artwork::from_bytes(vec![0, 0, 1, 0, 1]).unwrap();
+        library.apply(620, Slot::Icon, &png(1), Some(5)).unwrap();
+        library.apply(620, Slot::Icon, &ico, Some(6)).unwrap();
+        assert_eq!(shown(), ico.bytes);
+        let images = library.custom_images();
+        assert_eq!((images.len(), images[0].slot, images[0].image), (1, Slot::Icon, Some(6)));
+        assert_eq!(library.read(620, Slot::Icon).unwrap().1, "image/x-icon");
+        assert!(matches!(library.apply(620, Slot::Hero, &ico, None), Err(Error::UnknownImage)));
+
+        library.remove_images(&[(620, Slot::Icon)]).unwrap();
+        assert_eq!(shown(), b"officielle");
+        assert!(library.custom_images().is_empty() && library.lost_icons().is_empty());
+        library.undo_removal().unwrap();
+        assert_eq!(shown(), ico.bytes);
+
+        assert_eq!(library.reset().unwrap(), Removal { removed: 1, failed: 0 });
+        purge_removed(&folder.0.join("data")).unwrap();
+        library.undo_removal().unwrap();
+        assert_eq!(shown(), b"officielle");
+
+        library.apply(620, Slot::Icon, &png(3), None).unwrap();
+        assert!(library.restore(620, Slot::Icon).unwrap());
+        assert_eq!(shown(), b"officielle");
+        assert_eq!(names(folder.icon(ICON).parent().unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn an_icon_steam_took_back_is_noticed() {
+        let folder = Folder::new();
+        folder.write_icon(ICON, b"officielle");
+        let library = folder.library();
+        library.apply(620, Slot::Icon, &png(1), None).unwrap();
+
+        // Steam a remis la sienne, puis vidé tout son cache.
+        folder.write_icon(ICON, b"officielle");
+        assert_eq!(library.lost_icons(), [620]);
+        assert!(library.custom_images().is_empty());
+        library.put_icons_back().unwrap();
+        fs::remove_dir_all(folder.0.join("appcache")).unwrap();
+        assert_eq!(library.keep().unwrap(), [(620, Slot::Icon)]);
+        assert_eq!(fs::read(folder.icon(ICON)).unwrap(), png(1).bytes);
+
+        // Le jeu a une nouvelle icône officielle : c'est elle qui reviendra après un retrait.
+        let newer = ICON.replace('0', "f");
+        folder.write_icon(&newer, b"nouvelle");
+        let library = folder.library_with(&newer);
+        assert_eq!(library.lost_icons(), [620]);
+        library.put_icons_back().unwrap();
+        assert_eq!(fs::read(folder.icon(&newer)).unwrap(), png(1).bytes);
+        library.restore(620, Slot::Icon).unwrap();
+        assert_eq!(fs::read(folder.icon(&newer)).unwrap(), b"nouvelle");
+
+        // L'icône d'un autre outil n'est ni remplacée ni signalée.
+        library.apply(620, Slot::Icon, &png(1), None).unwrap();
+        folder.write_icon(&newer, b"autre outil");
+        assert!(library.lost_icons().is_empty() && library.keep().unwrap().is_empty());
+
+        library.apply(620, Slot::Icon, &png(1), None).unwrap();
+        fs::remove_file(folder.icon(&newer)).unwrap();
+        library.forget_lost_icons().unwrap();
+        assert!(library.keep().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_game_without_a_usable_icon_name_is_refused() {
+        let library = Folder::new().library();
+        for game in [440, 10] {
+            assert!(matches!(library.apply(game, Slot::Icon, &png(1), None), Err(Error::NoIcon)));
+        }
+    }
+
+    #[test]
     fn account_must_exist_on_this_computer() {
         let folder = Folder::new();
-        let open = |id| SteamLibrary::open(&folder.0, id, &folder.0).err().unwrap();
+        let open = |id| SteamLibrary::open(&folder.0, id, &folder.0, IconNames::new()).err().unwrap();
         assert!(matches!(open("76561197960265771"), Error::AccountNotOnComputer));
         assert!(matches!(open("12"), Error::InvalidSteamId));
     }

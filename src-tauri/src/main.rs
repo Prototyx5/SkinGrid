@@ -112,13 +112,16 @@ async fn save_setup(
     let mut settings = Settings::load(&app);
     settings.steam_id = Some(steam_id);
     settings.save(&app)?;
+    app.state::<library::KnownIcons>().add(&games);
     Ok(games)
 }
 
 #[tauri::command]
 async fn list_games(app: AppHandle) -> Result<Vec<Game>> {
     let steam_id = Settings::load(&app).steam_id.ok_or(Error::InvalidSteamId)?;
-    saved_steam_api(&app)?.owned_games(&steam_id).await
+    let games = saved_steam_api(&app)?.owned_games(&steam_id).await?;
+    app.state::<library::KnownIcons>().add(&games);
+    Ok(games)
 }
 
 #[tauri::command]
@@ -146,6 +149,9 @@ async fn list_family(app: AppHandle, interactive: bool) -> Result<Vec<FamilyGame
     let api = SteamApi::with_access_token(session.access_token(), &api_url())?
         .with_language(Settings::language(&app));
     let games = family::shared_games(&api, &session.steam_id).await;
+    if let Ok(games) = &games {
+        app.state::<library::KnownIcons>().add(games.iter().map(|shared| &shared.game));
+    }
     if matches!(games, Err(Error::LoginRequired)) {
         // La session vient d'être vérifiée : redemander une connexion n'y changerait rien.
         session::forget(&app);
@@ -214,6 +220,7 @@ fn main() {
         .manage(session::Session::default())
         .manage(links::SavedFolder::default())
         .manage(library::Imports::default())
+        .manage(library::KnownIcons::default())
         .manage(Unsaved::default())
         .on_window_event(ask_before_closing)
         .setup(|app| {
@@ -246,6 +253,8 @@ fn main() {
             library::import_crop,
             library::custom_images,
             library::keep_images,
+            library::put_icons_back,
+            library::forget_lost_icons,
             library::set_keep_images,
             library::take_off_images,
             library::remove_images,
