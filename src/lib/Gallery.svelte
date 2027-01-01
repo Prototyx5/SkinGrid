@@ -345,8 +345,10 @@
     padding: 10px 32px 4px 8px;
     font-size: 14px;
   }
+  /* Un mot court garde un onglet large : sa bulle reste une gélule, jamais un rond. */
   .slots button {
     position: relative;
+    min-width: 88px;
   }
   .sizes button {
     display: grid;
@@ -380,14 +382,30 @@
     position: relative;
     z-index: 1;
   }
-  /* Tout reste sur une ligne dans une fenêtre de taille ordinaire. */
-  @container (width < 960px) {
+  /* Tout reste sur une ligne dans une fenêtre de taille ordinaire : « Importer » puis « Filtres »
+     perdent leur texte avant que les onglets soient serrés. Le français, plus long, le fait plus tôt. */
+  @container (width < 970px) {
     .bar,
     .view {
       gap: 6px 8px;
     }
     .slots button {
-      padding: 0 8px;
+      min-width: 72px;
+      padding: 0 12px;
+    }
+  }
+  @container (width < 900px) {
+    :global(:lang(fr)) .import-button {
+      width: 44px;
+      padding: 0;
+      gap: 0;
+    }
+    :global(:lang(fr)) .import-button .optional {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
   }
   @container (width < 825px) {
@@ -402,6 +420,43 @@
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
+    }
+  }
+  @container (width < 800px) {
+    :global(:lang(fr)) .filters :global(.pill) {
+      padding: 0 13px;
+      gap: 6px;
+    }
+    :global(:lang(fr)) .filters :global(.optional) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container (width < 724px) {
+    .filters :global(.pill) {
+      padding: 0 13px;
+      gap: 6px;
+    }
+    .filters :global(.optional) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+  }
+  @container (630px <= width < 760px) {
+    .slots button {
+      min-width: 64px;
+    }
+  }
+  @container (630px <= width < 720px) {
+    .slots button {
+      min-width: 60px;
+      padding: 0 10px;
     }
   }
   :global(.compact) .results {

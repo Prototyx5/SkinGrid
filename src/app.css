@@ -77,7 +77,6 @@ button.chip > svg { --size: 16px; }
 /* Texte d'un bouton que son icône remplace quand la place manque. Les lecteurs d'écran le gardent. */
 .compact .optional { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .compact .pill:has(.optional) { padding: 0 13px; gap: 6px; }
-.compact .slots button { padding: 0 8px; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; }
 .center { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 32px; }
 
