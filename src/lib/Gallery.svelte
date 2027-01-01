@@ -189,7 +189,7 @@
       {/each}
     </div>
     <button class="pill import-button" disabled={importing} aria-busy={importing} title={t.importHelp} data-tour="import" onclick={pickImage}>
-      <Icon name={importing ? "spinner" : "folder"} /><span class="optional">{t.import}</span>
+      <Icon name={importing ? "spinner" : "import"} /><span class="optional">{t.import}</span>
     </button>
     <div class="view" data-tour="filters">
       <div class="filters"><ImageFilters bind:filters bind:styles bind:sort slot={slot.id} /></div>
