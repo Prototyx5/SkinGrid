@@ -6,7 +6,7 @@
 
 <p align="center">
   SkinGrid is a free Windows app that puts artwork from <a href="https://www.steamgriddb.com">SteamGridDB</a> in your Steam library.<br>
-  Pick a cover, a wide cover and a banner for each game, then apply them in one click.
+  Pick the cover, banner, logo and icon of each game, then apply them in one click.
 </p>
 
 <p align="center">
@@ -24,9 +24,9 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/readme/en/choose.webp" alt="Three covers for the same game, one of them chosen.">
+      <img src="docs/readme/en/choose.webp" alt="Covers for the same game, with the name of their author. One of them is chosen.">
       <br><b>Choose from SteamGridDB</b><br>
-      Covers, wide covers and banners, still or animated. NSFW images have their own filter. You can also import an image from your computer and crop it.
+      Covers, wide covers, banners, logos and icons, still or animated. Click an author's name to see only their images. NSFW images have their own filter. You can also import an image from your computer and crop it.
     </td>
     <td width="50%" valign="top">
       <img src="docs/readme/en/apply.webp" alt="A game whose images are applied in Steam.">
@@ -83,7 +83,8 @@ The file isn't signed, so Windows may ask you to confirm. The app also needs Mic
 - **Your keys stay on your computer**, in Windows Credential Manager.
 - **The app never sees your Steam password.** To show your family's games, you sign in on Steam's own website.
 - **Your images can come back by themselves.** If Steam loses them, SkinGrid can put them back the next time you open it.
-- **Images set by other tools are recognized**, so you can keep them, replace them or remove them.
+- **SkinGrid can update itself.** You can also download each new version from GitHub: you choose, and the app can remember your choice.
+- **Images set by other tools are recognized**, except icons, so you can keep them, replace them or remove them.
 - **NSFW images are hidden** unless you ask for them.
 
 ## Planned

@@ -6,7 +6,7 @@
 
 <p align="center">
   SkinGrid est une app Windows gratuite qui met les images de <a href="https://www.steamgriddb.com">SteamGridDB</a> dans votre bibliothèque Steam.<br>
-  Choisissez une jaquette, une jaquette large et une bannière pour chaque jeu, puis appliquez-les en un clic.
+  Choisissez la jaquette, la bannière, le logo et l'icône de chaque jeu, puis appliquez-les en un clic.
 </p>
 
 <p align="center">
@@ -24,9 +24,9 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/readme/fr/choose.webp" alt="Trois jaquettes pour le même jeu, dont une choisie.">
+      <img src="docs/readme/fr/choose.webp" alt="Des jaquettes pour le même jeu, avec le nom de leur auteur. L'une est choisie.">
       <br><b>Choisir sur SteamGridDB</b><br>
-      Jaquettes, jaquettes larges et bannières, fixes ou animées. Les images NSFW ont leur propre filtre. Vous pouvez aussi importer une image de votre ordinateur et la rogner.
+      Jaquettes, jaquettes larges, bannières, logos et icônes, fixes ou animés. Cliquez sur le nom d'un auteur pour ne voir que ses images. Les images NSFW ont leur propre filtre. Vous pouvez aussi importer une image de votre ordinateur et la rogner.
     </td>
     <td width="50%" valign="top">
       <img src="docs/readme/fr/apply.webp" alt="Un jeu dont les images sont appliquées dans Steam.">
@@ -83,7 +83,8 @@ Le fichier n'est pas signé : Windows peut vous demander de confirmer. L'app a a
 - **Vos clés restent sur votre ordinateur**, dans le Gestionnaire d'identification de Windows.
 - **L'app ne voit jamais votre mot de passe Steam.** Pour voir les jeux de votre famille, vous vous connectez sur le site de Steam.
 - **Vos images peuvent revenir toutes seules.** Si Steam les perd, SkinGrid peut les remettre à sa prochaine ouverture.
-- **Les images posées par d'autres outils sont reconnues** : vous pouvez les garder, les remplacer ou les retirer.
+- **SkinGrid peut se mettre à jour tout seul.** Vous pouvez aussi télécharger chaque nouvelle version sur GitHub : vous choisissez, et l'app peut s'en souvenir.
+- **Les images posées par d'autres outils sont reconnues**, sauf les icônes : vous pouvez les garder, les remplacer ou les retirer.
 - **Les images NSFW sont masquées**, sauf si vous les demandez.
 
 ## Prévu
