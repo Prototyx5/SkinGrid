@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from "svelte";
+  import { onDestroy, tick, untrack } from "svelte";
   import {
     errorMessage,
     hasStyle,
@@ -7,12 +7,14 @@
     isImported,
     SLOTS,
     STYLES,
+    type Author,
     type Filters,
     type Game,
     type GridImage,
     type Slot,
   } from "./api";
   import ActiveFilters from "./ActiveFilters.svelte";
+  import Avatar from "./Avatar.svelte";
   import type { Source } from "./crop";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
@@ -74,22 +76,25 @@
   });
 
   let zoomed = $state<number>();
+  /** Seul auteur montré, dans tous les onglets. */
+  let author = $state.raw<Author>();
   /** Onglet demandé par la personne. Il cède la place s'il est vide. */
   let wanted = $state(untrack(() => slots.find(({ id }) => id === start)));
   /** Steam n'a pas d'icône pour ce jeu : aucune ne pourrait prendre sa place. */
   const isMissing = (id: Slot) => id === "icon" && !game.icon;
   /** Une image choisie ou déjà dans Steam compte, même si SteamGridDB n'a rien. */
-  const isEmpty = ({ id, list }: (typeof slots)[number]) => isMissing(id) || (list.empty && !chosen[id] && !current(id));
+  const isEmpty = ({ id, list }: (typeof slots)[number]) =>
+    isMissing(id) || (list.empty && (!!author || (!chosen[id] && !current(id))));
   const slot = $derived(
     wanted && !isEmpty(wanted) ? wanted : (slots.find((option) => !isEmpty(option)) ?? slots[0]),
   );
   const list = $derived(slot.list);
-  const inSteam = $derived(current(slot.id));
+  const inSteam = $derived(author ? undefined : current(slot.id));
   /** Image de Steam reconnue dans la liste : elle n'est alors pas montrée une deuxième fois à part. */
   const listed = $derived(list.images.find((image) => image.id === applied(slot.id))?.id);
 
   /** Image de l'ordinateur choisie pour cet emplacement. */
-  const imported = $derived(isImported(chosen[slot.id]) ? chosen[slot.id] : undefined);
+  const imported = $derived(!author && isImported(chosen[slot.id]) ? chosen[slot.id] : undefined);
 
   let importing = $state(false);
   let importError = $state("");
@@ -140,6 +145,20 @@
     void sort;
     results.scrollTop = 0;
   });
+
+  /** Onglets qui peuvent avoir des images de l'auteur. */
+  const searched = $derived(slots.filter(({ id }) => !isMissing(id)));
+  const failed = $derived(searched.filter(({ list }) => list.error));
+  /** Endroit de la liste où la personne a demandé un auteur : elle y revient ensuite. */
+  let place: { slot: Slot; top: number } | undefined;
+
+  async function showAuthor(value: Author | undefined) {
+    if (value && !author) place = { slot: slot.id, top: results.scrollTop };
+    author = value;
+    searched.forEach(({ list }) => list.by(value));
+    await tick();
+    results.scrollTop = !value && place?.slot === slot.id ? place.top : 0;
+  }
 </script>
 
 {#snippet remove()}
@@ -161,7 +180,9 @@
           disabled={isEmpty(option)}
           title={isMissing(option.id) ? t.noIcon : isEmpty(option) ? t.none : i18n.t.slotHelp[option.id]}
           onclick={() => (wanted = option)}
-          >{i18n.t.slots[option.id]}{#if chosen[option.id]}<i class="dot" title={t.chosen}
+          >{i18n.t.slots[option.id]}{#if author && option.list.count}<span
+              class={["count", { chosen: chosen[option.id] }]}>{option.list.count}</span
+            >{/if}{#if chosen[option.id]}<i class={["dot", { counted: author && option.list.count }]} title={t.chosen}
               ><span class="hidden-text">{t.chosen}</span></i
             >{/if}</button
         >
@@ -184,7 +205,16 @@
   </div>
 </div>
 
-<ActiveFilters bind:filters bind:styles slot={slot.id} />
+<ActiveFilters
+  bind:filters
+  bind:styles
+  slot={slot.id}
+  {author}
+  count={searched.reduce((total, { list }) => total + list.count, 0)}
+  searching={searched.some(({ list }) => list.loading)}
+  onretry={failed.length ? () => failed.forEach(({ list }) => list.more()) : undefined}
+  onallauthors={() => showAuthor(undefined)}
+/>
 {#if importError}<p class="import" role="alert">{importError}</p>{/if}
 
 <section
@@ -227,28 +257,35 @@
     </div>
   {/if}
   {#each list.images as image, index (image.id)}
-    <div class="tile" style:aspect-ratio={slot.ratio}>
-      <button
-        class="pick"
-        aria-pressed={image.id === (chosen[slot.id]?.id ?? listed)}
-        aria-label={t.image(index + 1, image.author?.name)}
-        title={image.author?.name ? t.by(image.author.name, `${image.width} × ${image.height}`) : undefined}
-        onclick={() => choose(image)}
-        ondblclick={() => (zoomed = index)}
-      >
-        <Media src={image.thumb} />
-      </button>
-      {#if image.id === chosen[slot.id]?.id}
-        <span class="badge pending">{t.chosen}</span>
-      {:else if image.id === listed}
-        <span class="badge steam"><Icon name="check" />{t.current}</span>
-      {:else if isVideo(image.thumb)}
-        <span class="badge">{t.isAnimated}</span>
+    <div class="item">
+      <div class="tile" style:aspect-ratio={slot.ratio}>
+        <button
+          class="pick"
+          aria-pressed={image.id === (chosen[slot.id]?.id ?? listed)}
+          aria-label={t.image(index + 1, image.author?.name)}
+          title={image.author?.name ? t.by(image.author.name, `${image.width} × ${image.height}`) : undefined}
+          onclick={() => choose(image)}
+          ondblclick={() => (zoomed = index)}
+        >
+          <Media src={image.thumb} />
+        </button>
+        {#if image.id === chosen[slot.id]?.id}
+          <span class="badge pending">{t.chosen}</span>
+        {:else if image.id === listed}
+          <span class="badge steam"><Icon name="check" />{t.current}</span>
+        {:else if isVideo(image.thumb)}
+          <span class="badge">{t.isAnimated}</span>
+        {/if}
+        {#if image.id === listed}{@render remove()}{/if}
+        <button class={["corner zoom", { beside: image.id === listed }]} aria-label={t.enlargeImage(index + 1)} title={t.enlarge} onclick={() => (zoomed = index)}>
+          <Icon name="zoom" />
+        </button>
+      </div>
+      {#if image.author?.name && !author}
+        <button class="by" title={t.byAuthor(image.author.name)} aria-label={t.byAuthor(image.author.name)} onclick={() => showAuthor(image.author ?? undefined)}>
+          <Avatar src={image.author.avatar} /><span>{image.author.name}</span>
+        </button>
       {/if}
-      {#if image.id === listed}{@render remove()}{/if}
-      <button class={["corner zoom", { beside: image.id === listed }]} aria-label={t.enlargeImage(index + 1)} title={t.enlarge} onclick={() => (zoomed = index)}>
-        <Icon name="zoom" />
-      </button>
     </div>
   {/each}
   {#if list.loading && !list.images.length}
@@ -294,6 +331,7 @@
     start={zoomed}
     chosenId={chosen[slot.id]?.id}
     onchoose={(image) => onchoose(slot.id, image)}
+    onauthor={author ? undefined : showAuthor}
     onclose={() => (zoomed = undefined)}
   />
 {/if}
@@ -382,6 +420,7 @@
     /* Chaque ligne garde la hauteur des images, même quand il y en a trop pour l'écran. */
     grid-auto-rows: max-content;
     align-content: start;
+    align-items: start;
     gap: 18px;
     margin-top: 6px;
     padding: 8px 22px 28px 8px;
@@ -392,6 +431,53 @@
     border-radius: 10px;
     background: #21252d;
     box-shadow: 0 4px 14px rgb(0 0 0 / 0.35);
+  }
+  .item {
+    min-width: 0;
+  }
+  .by {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    height: 32px;
+    margin: 4px 0 -8px;
+    border-radius: 10px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .by span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .by:hover {
+    color: var(--text);
+  }
+  .by:hover span {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  /* Dans le coin de l'onglet, à la place du point : la barre garde sa largeur et rien ne se décale. */
+  .count {
+    position: absolute;
+    top: -3px;
+    right: 1px;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+    background: #3a404c;
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .count.chosen {
+    background: var(--accent);
+    color: var(--bg);
   }
   .pick {
     display: block;
@@ -483,6 +569,9 @@
     height: 8px;
     border-radius: 50%;
     background: var(--accent);
+  }
+  .counted {
+    background: none;
   }
   .skeleton {
     animation: pulse 1.4s ease-in-out infinite alternate;

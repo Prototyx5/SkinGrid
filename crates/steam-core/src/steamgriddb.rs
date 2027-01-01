@@ -2,7 +2,7 @@
 
 use crate::{http, Error, Result};
 use reqwest::{header, Client, StatusCode};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 const BASE_URL: &str = "https://www.steamgriddb.com/api/v2";
@@ -109,6 +109,20 @@ pub struct Image {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Author {
     pub name: Option<String>,
+    /// Compte Steam de l'auteur : deux auteurs peuvent porter le même nom.
+    #[serde(default, deserialize_with = "text")]
+    pub steam64: Option<String>,
+    #[serde(default, deserialize_with = "text")]
+    pub avatar: Option<String>,
+}
+
+/// Un texte ou un nombre. Toute autre valeur est ignorée, pour ne pas perdre l'image avec elle.
+fn text<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<String>, D::Error> {
+    Ok(match Value::deserialize(deserializer)? {
+        Value::String(text) => Some(text),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    })
 }
 
 #[derive(Debug, Default, PartialEq, Serialize)]
@@ -299,8 +313,8 @@ mod tests {
         let body = r#"{"success":true,"page":0,"total":51,"limit":50,"data":[
             {"id":1,"score":-2,"style":"alternate","width":600,"height":900,"nsfw":false,
              "notes":null,"mime":"image/png","url":"https://cdn2.steamgriddb.com/grid/a.png",
-             "thumb":"https://cdn2.steamgriddb.com/thumb/a.jpg","author":{"name":"Zed","steam64":"1"}},
-            {"id":2,"url":"u","thumb":"t","author":{"name":null}},
+             "thumb":"https://cdn2.steamgriddb.com/thumb/a.jpg","author":{"name":"Zed","steam64":"1","avatar":"https://avatars.steamstatic.com/a.jpg"}},
+            {"id":2,"url":"u","thumb":"t","author":{"name":null,"steam64":7,"avatar":false}},
             {"id":3,"url":null,"thumb":null}]}"#;
         for (page, has_more) in [(0, true), (1, false)] {
             let (url, _) = serve("200 OK", body);
@@ -309,7 +323,13 @@ mod tests {
             assert_eq!(result.pages, 2);
             assert_eq!(result.has_more, has_more);
             assert_eq!(result.images.iter().map(|image| image.id).collect::<Vec<_>>(), [1, 2]);
-            assert_eq!(result.images[0].author.as_ref().unwrap().name.as_deref(), Some("Zed"));
+            let authors: Vec<_> = result.images.iter().map(|image| image.author.clone().unwrap()).collect();
+            assert_eq!(authors[0].name.as_deref(), Some("Zed"));
+            assert_eq!(authors[0].steam64.as_deref(), Some("1"));
+            assert_eq!(authors[0].avatar.as_deref(), Some("https://avatars.steamstatic.com/a.jpg"));
+            // Un numéro de compte ou un avatar inattendu ne fait pas perdre l'image.
+            assert_eq!(authors[1].steam64.as_deref(), Some("7"));
+            assert_eq!(authors[1].avatar, None);
         }
     }
 

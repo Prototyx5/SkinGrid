@@ -55,13 +55,23 @@ const ABSENT: Partial<Record<Slot, readonly Style[]>> = { hero: ["white_logo", "
 export const hasStyle = (slot: Slot, style: Style) =>
   stylesOf(slot).includes(style) && !ABSENT[slot]?.includes(style);
 
+export interface Author {
+  name: string | null;
+  steam64?: string | null;
+  avatar?: string | null;
+}
+
+/** Le compte Steam distingue deux auteurs du même nom. */
+export const isSameAuthor = (a: Author, b: Author | null) =>
+  !!b && (a.steam64 && b.steam64 ? a.steam64 === b.steam64 : a.name === b.name);
+
 export interface GridImage {
   id: number;
   url: string;
   thumb: string;
   width: number;
   height: number;
-  author: { name: string | null } | null;
+  author: Author | null;
   /** Image de l'ordinateur dont celle-ci vient, et la partie gardée. */
   source?: { from: Source; crop?: Crop };
 }

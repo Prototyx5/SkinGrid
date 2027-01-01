@@ -2,7 +2,8 @@
   import { onMount, untrack } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { fade } from "svelte/transition";
-  import type { GridImage, Slot } from "./api";
+  import type { Author, GridImage, Slot } from "./api";
+  import Avatar from "./Avatar.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import { isVideo } from "./media";
@@ -25,9 +26,11 @@
     start: number;
     chosenId?: number;
     onchoose: (image: GridImage) => void;
+    /** Montre les autres images de l'auteur. Absent quand elles sont déjà les seules montrées. */
+    onauthor?: (author: Author) => void;
     onclose: () => void;
   }
-  let { game, slot, ratio, kind, images, hasMore, loading, error, onmore, start, chosenId, onchoose, onclose }: Props = $props();
+  let { game, slot, ratio, kind, images, hasMore, loading, error, onmore, start, chosenId, onchoose, onauthor, onclose }: Props = $props();
 
   const t = $derived(i18n.t.viewer);
   let dialog: HTMLDialogElement;
@@ -45,6 +48,7 @@
   const retries = new SvelteMap<number, number>();
   /** Rien au centre du carrousel quand il montre la carte « Charger plus ». */
   const image = $derived<GridImage | undefined>(images[index]);
+  const author = $derived(image?.author);
   const status = $derived(!image || ready.has(image.id) ? "ready" : failed.has(image.id) ? "failed" : "loading");
   /** Image dont les couleurs éclairent le fond. */
   const light = $derived(image ?? images[images.length - 1]);
@@ -174,6 +178,10 @@
   {/if}
 {/snippet}
 
+{#snippet format()}
+  <span>{slot}{#if image?.width}, {image.width} × {image.height}{/if}</span>
+{/snippet}
+
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Échap ferme déjà la fenêtre) -->
 <dialog
   bind:this={dialog}
@@ -225,10 +233,24 @@
     <button class="pill icon" autofocus aria-disabled={index === places - 1} onclick={() => move(1)} aria-label={t.next} title={t.next}>
       <Icon name="next" />
     </button>
-    <div class="about">
-      {#if image?.author?.name}<p class="author" title={image.author.name}>{image.author.name}</p>{/if}
-      <p>{slot}{#if image?.width}, {image.width} × {image.height}{/if}</p>
-    </div>
+    {#if author?.name}
+      <!-- Le même élément dans les deux cas : rien ne bouge d'une image à l'autre. -->
+      <button
+        class="about"
+        disabled={!onauthor}
+        title={onauthor ? i18n.t.images.byAuthor(author.name) : undefined}
+        onclick={() => {
+          dialog.close();
+          if (author) onauthor?.(author);
+        }}
+      >
+        <Avatar src={author.avatar} />
+        <span class="texts"><span class="author">{author.name}</span>{@render format()}</span>
+        {#if onauthor}<Icon name="next" />{/if}
+      </button>
+    {:else}
+      <div class="about"><span class="texts">{@render format()}</span></div>
+    {/if}
     {#if image || !error}
       <button
         class="pill primary choose"
@@ -429,20 +451,37 @@
     font-variant-numeric: tabular-nums;
   }
   .about {
+    --avatar: 36px;
     flex: 1;
     min-width: 0;
-    margin: 0 20px;
-    padding-left: 20px;
-    border-left: 1px solid rgb(255 255 255 / 0.14);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 52px;
+    margin: 0 12px 0 8px;
+    padding: 0 14px 0 8px;
+    border-radius: 26px;
     color: var(--muted);
     font-size: 13px;
+    text-align: left;
   }
-  .about p {
+  .about:disabled {
+    opacity: 1;
+  }
+  button.about:not(:disabled):hover {
+    background: rgb(255 255 255 / 0.1);
+  }
+  .texts {
+    flex: 1;
+    min-width: 0;
+  }
+  .texts span {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .about .author {
+  .texts .author {
     color: var(--text);
     font-size: 15px;
     font-weight: 600;

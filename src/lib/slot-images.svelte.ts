@@ -1,4 +1,4 @@
-import { errorMessage, listImages, type Filters, type GridImage, type Slot, type Style } from "./api";
+import { errorMessage, isSameAuthor, listImages, type Author, type Filters, type GridImage, type Slot, type Style } from "./api";
 
 /** L'API ne sait pas trier : seul l'ordre du site arrive tout fait, les autres se calculent ici. */
 export const SORTS = ["site", "newest", "largest"] as const;
@@ -10,9 +10,9 @@ const compare: Record<Exclude<Sort, "site">, (a: GridImage, b: GridImage) => num
   largest: (a, b) => b.width * b.height - a.width * a.height,
 };
 
-/** Images montrées à la fois quand la liste est triée. */
+/** Images montrées à la fois. */
 const STEP = 50;
-/** Pages demandées ensemble pour un tri. */
+/** Pages demandées ensemble quand il les faut toutes. */
 const PARALLEL = 3;
 
 /** Images proposées pour un emplacement d'un jeu, chargées page par page. */
@@ -20,6 +20,7 @@ export class SlotImages {
   /** Images reçues, dans l'ordre du site. */
   #received = $state.raw<GridImage[]>([]);
   #sort = $state<Sort>("site");
+  #author = $state.raw<Author>();
   #limit = $state(STEP);
   #morePages = $state(false);
   loading = $state(true);
@@ -31,14 +32,20 @@ export class SlotImages {
   #request = 0;
 
   #sorted = $derived(this.#sort === "site" ? this.#received : [...this.#received].sort(compare[this.#sort]));
+  #kept = $derived.by(() => {
+    const author = this.#author;
+    return author ? this.#sorted.filter((image) => isSameAuthor(author, image.author)) : this.#sorted;
+  });
   /** Un tri attend toutes les pages, sinon les images changeraient de place à chaque page reçue. */
   images = $derived.by(() => {
-    if (this.#sort === "site") return this.#sorted;
-    return this.#morePages && !this.error ? [] : this.#sorted.slice(0, this.#limit);
+    if (this.#sort !== "site" && this.#morePages && !this.error) return [];
+    return this.#author ? this.#kept : this.#kept.slice(0, this.#limit);
   });
-  hasMore = $derived(this.#sort === "site" ? this.#morePages : this.#sorted.length > this.#limit);
+  hasMore = $derived(!this.#author && (this.#kept.length > this.#limit || (this.#sort === "site" && this.#morePages)));
+  /** Nombre d'images reçues, de l'auteur demandé s'il y en a un. */
+  count = $derived(this.#kept.length);
   /** Vrai seulement une fois la réponse reçue. */
-  empty = $derived(!this.loading && !this.error && !this.#received.length);
+  empty = $derived(!this.loading && !this.error && !this.#kept.length);
 
   constructor(
     readonly appId: number,
@@ -62,14 +69,29 @@ export class SlotImages {
     if (sort === this.#sort) return;
     this.#sort = sort;
     this.#limit = STEP;
+    this.#loadRest();
+  }
+
+  /** Ne garde que les images de cet auteur. L'API ne sait pas les demander : il faut toutes les pages. */
+  by(author: Author | undefined) {
+    this.#author = author;
+    this.#loadRest();
+  }
+
+  get #needsAll() {
+    return this.#sort !== "site" || !!this.#author;
+  }
+
+  #loadRest() {
     // Un chargement en cours continue de lui-même jusqu'à la dernière page.
-    if (sort !== "site" && this.#morePages && !this.loading) this.#load();
+    if (this.#needsAll && this.#morePages && !this.loading) this.#load();
   }
 
   /** Montre la suite, ou réessaie ce qui a échoué. */
   more() {
-    if (this.#sort === "site" || this.error) this.#load();
-    else this.#limit += STEP;
+    if (this.error) return void this.#load();
+    this.#limit += STEP;
+    if (this.#morePages && !this.loading && this.#received.length < this.#limit) this.#load();
   }
 
   async #load() {
@@ -80,7 +102,7 @@ export class SlotImages {
     this.error = "";
     try {
       do {
-        const count = this.#sort === "site" ? 1 : Math.max(1, Math.min(PARALLEL, this.#pages - this.#next));
+        const count = this.#needsAll ? Math.max(1, Math.min(PARALLEL, this.#pages - this.#next)) : 1;
         const results = await Promise.all(
           Array.from({ length: count }, (_, i) => listImages(this.appId, this.slot, filters, styles, this.#next + i)),
         );
@@ -91,7 +113,7 @@ export class SlotImages {
         this.#next += count;
         this.#pages = results[0].pages;
         this.#morePages = results[count - 1].has_more;
-      } while (this.#sort !== "site" && this.#morePages);
+      } while (this.#needsAll && this.#morePages);
     } catch (e) {
       if (current === this.#request) this.error = errorMessage(e);
     } finally {
