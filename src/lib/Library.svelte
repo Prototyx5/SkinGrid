@@ -3,7 +3,7 @@
   import { fly } from "svelte/transition";
   import type { Game } from "./api";
   import Cover from "./Cover.svelte";
-  import { dragScroll } from "./drag-scroll";
+  import { dragScroll } from "./drag";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
 
@@ -79,7 +79,7 @@
       </div>
     </div>
     <div class="controls">{@render controls()}</div>
-    <div class="covers" bind:this={shelf} {@attach showSelected}>
+    <div class="covers" bind:this={shelf} {@attach showSelected} {@attach dragScroll("y")}>
       {#each games as game (game.app_id)}
         <button
           class="game"
@@ -102,7 +102,7 @@
       <Icon name="expand" />{t.expand}
       {#if filtered}<small>{t.filtered}</small>{/if}
     </button>
-    <div class="thumbs" bind:this={shelf} {@attach showSelected} {@attach dragScroll} onwheel={wheel}>
+    <div class="thumbs" bind:this={shelf} {@attach showSelected} {@attach dragScroll("x")} onwheel={wheel}>
       {#each games as game (game.app_id)}
         <button
           class="thumb"

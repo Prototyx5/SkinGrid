@@ -12,6 +12,8 @@
   font: 15px/1.45 "Sora Variable", "Segoe UI", sans-serif;
   background: var(--bg);
   color: var(--text);
+  /* Une app, pas une page : glisser la souris déplace une liste, sans sélectionner de texte. */
+  user-select: none;
 }
 * { box-sizing: border-box; }
 /* Des lignes d'une hauteur entière et paire : le navigateur pose le texte sur un pixel entier,
@@ -24,7 +26,7 @@ small { color: var(--muted); }
 
 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 button:disabled { opacity: 0.55; cursor: default; }
-input { font: inherit; color: inherit; }
+input { font: inherit; color: inherit; user-select: text; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 /* Sur un champ, le contour prend la place du bord : un espace entre les deux ferait un double cadre. */
 form input:focus-visible { outline-offset: -2px; }

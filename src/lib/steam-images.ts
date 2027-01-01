@@ -1,4 +1,4 @@
-import { storeImages, type StoreImages } from "./api";
+import { storeImages, type Game, type StoreImages } from "./api";
 
 /** Adresse habituelle des images d'origine. Les jeux récents en utilisent une autre. */
 const usual = (appId: number, file: string) =>
@@ -42,6 +42,14 @@ export async function* coverSources(appId: number, custom?: string) {
   yield usual(appId, "library_600x900.jpg");
   yield* (await fromStore(appId))?.covers ?? [];
   yield usual(appId, "header.jpg");
+}
+
+/** Icône du jeu, la même que dans la liste de Steam. Elle ne fait souvent que 32 pixels. */
+export async function* iconSources({ app_id, icon }: Game, custom?: string) {
+  if (custom) yield custom;
+  if (!icon) return;
+  yield `https://shared.steamstatic.com/community_assets/images/apps/${app_id}/${icon}.jpg`;
+  yield `https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/${app_id}/${icon}.jpg`;
 }
 
 export async function* heroSources(appId: number, custom?: string) {

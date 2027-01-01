@@ -16,6 +16,7 @@
   import ActiveFilters from "./ActiveFilters.svelte";
   import Avatar from "./Avatar.svelte";
   import type { Source } from "./crop";
+  import { dragScroll } from "./drag";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import ImageFilters from "./ImageFilters.svelte";
@@ -220,6 +221,7 @@
 <section
   class={["results", slot.id]}
   bind:this={results}
+  {@attach dragScroll("y")}
   style:--tile={large ? slot.large : slot.small}
   aria-label={t.list}
   aria-busy={list.loading}
@@ -319,7 +321,9 @@
 {/if}
 {#if zoomed !== undefined}
   <Lightbox
-    game={game.name}
+    {game}
+    icon={current("icon")}
+    cover={current("portrait")}
     slot={i18n.t.slots[slot.id]}
     ratio={slot.ratio}
     kind={slot.id}

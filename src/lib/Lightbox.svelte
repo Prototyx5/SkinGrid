@@ -2,15 +2,21 @@
   import { onMount, untrack } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
   import { fade } from "svelte/transition";
-  import type { Author, GridImage, Slot } from "./api";
+  import type { Author, Game, GridImage, Slot } from "./api";
   import Avatar from "./Avatar.svelte";
+  import { drag } from "./drag";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import { isVideo } from "./media";
   import Media from "./Media.svelte";
+  import { coverSources, iconSources } from "./steam-images";
+  import SteamImage from "./SteamImage.svelte";
 
   interface Props {
-    game: string;
+    game: Game;
+    /** Icône et jaquette personnalisées du jeu, s'il en a. */
+    icon?: string;
+    cover?: string;
     /** Nom du type d'image. */
     slot: string;
     /** Forme habituelle de ce type, pour les images dont la taille n'est pas connue. */
@@ -30,7 +36,7 @@
     onauthor?: (author: Author) => void;
     onclose: () => void;
   }
-  let { game, slot, ratio, kind, images, hasMore, loading, error, onmore, start, chosenId, onchoose, onauthor, onclose }: Props = $props();
+  let { game, icon, cover, slot, ratio, kind, images, hasMore, loading, error, onmore, start, chosenId, onchoose, onauthor, onclose }: Props = $props();
 
   const t = $derived(i18n.t.viewer);
   let dialog: HTMLDialogElement;
@@ -82,34 +88,99 @@
     return { width: Math.round(wide), height: Math.round(wide / shape) };
   }
 
-  /**
-   * Image affichée au centre, et deux voisines plus petites de chaque côté. Celles d'après sont déjà
-   * dans la page, transparentes : elles glissent à leur place au lieu d'apparaître d'un coup.
-   */
-  const cards = $derived.by(() => {
-    const box = (place: number) => size(images[place] ?? images[images.length - 1]);
-    const row = [{ image, place: index, distance: 0, scale: 1, x: 0, ...box(index) }];
+  const box = (place: number) => size(images[place] ?? images[images.length - 1]);
+
+  /** Place de l'image `center`, au centre, et des voisines plus petites de chaque côté. */
+  function arrange(center: number) {
+    const row = new Map([[center, { distance: 0, scale: 1, x: 0 }]]);
     for (const side of [-1, 1]) {
-      let edge = row[0].width / 2;
+      let edge = box(center).width / 2;
       for (const distance of [1, 2, 3]) {
-        const place = index + side * distance;
+        const place = center + side * distance;
         if (place < 0 || place >= places) break;
-        const { width: wide, height } = box(place);
         const scale = distance === 1 ? 0.78 : 0.7;
-        const half = (wide * scale) / 2;
+        const half = (box(place).width * scale) / 2;
         const gap = Math.min(56, width * 0.03);
-        row.push({ image: images[place], place, distance, scale, x: side * (edge + gap + half), width: wide, height });
+        row.set(place, { distance, scale, x: side * (edge + gap + half) });
         edge += gap + 2 * half;
       }
     }
-    return row
-      .sort((a, b) => a.place - b.place)
-      // Une voisine animée garde sa vignette : seule l'image du centre tourne en grand.
-      .map((card) => ({
-        ...card,
-        sharp: !!card.image && ready.has(card.image.id) && (card.distance === 0 || !isVideo(card.image.thumb)),
-      }));
+    return row;
+  }
+
+  /** Distance dont la personne a tiré l'image du centre. Absente hors d'un glissé. */
+  let pulled = $state<number>();
+  /** Début du glissé, qui avance avec l'image du centre. */
+  let pulledFrom = 0;
+
+  /** Chemin à parcourir pour que la voisine de ce côté arrive au centre. Absent au bout de la liste. */
+  const reach = (step: number) => {
+    const next = arrange(index).get(index + step);
+    return next && Math.abs(next.x);
+  };
+
+  /**
+   * Image affichée au centre, et deux voisines de chaque côté. Celles d'après sont déjà
+   * dans la page, transparentes : elles glissent à leur place au lieu d'apparaître d'un coup.
+   * Pendant un glissé, chaque image est entre sa place actuelle et la suivante.
+   */
+  const cards = $derived.by(() => {
+    const now = arrange(index);
+    const step = pulled && pulled > 0 ? -1 : 1;
+    const way = pulled ? reach(step) : undefined;
+    const progress = way ? Math.min(Math.abs(pulled!) / way, 1) : 0;
+    const then = progress ? arrange(index + step) : now;
+    // Au bout de la liste, les images suivent à peine, pour montrer qu'il n'y a rien après.
+    const shift = pulled && !way ? pulled * 0.2 : 0;
+    return [...new Set([...now.keys(), ...then.keys()])]
+      .sort((a, b) => a - b)
+      .map((place) => {
+        const [a, b] = [now.get(place) ?? then.get(place)!, then.get(place) ?? now.get(place)!];
+        const image: GridImage | undefined = images[place];
+        const distance = progress > 0.5 ? b.distance : a.distance;
+        return {
+          image,
+          place,
+          distance,
+          scale: a.scale + (b.scale - a.scale) * progress,
+          x: a.x + (b.x - a.x) * progress + shift,
+          ...box(place),
+          // Une voisine animée garde sa vignette : seule l'image du centre tourne en grand.
+          sharp: !!image && ready.has(image.id) && (place === index || !isVideo(image.thumb)),
+        };
+      });
   });
+
+  /** Les images suivent la souris, et la plus proche du centre y reste quand on la lâche. */
+  function pull(view: HTMLElement) {
+    drag(view, {
+      axis: "x",
+      accepts: (target) => !target.closest(".bar, .close"),
+      onstart: () => {
+        pulledFrom = 0;
+        pulled = 0;
+      },
+      onmove(distance) {
+        let rest = distance - pulledFrom;
+        for (let way = reach(rest > 0 ? -1 : 1); way && Math.abs(rest) >= way; way = reach(rest > 0 ? -1 : 1)) {
+          const side = Math.sign(rest);
+          pulledFrom += side * way;
+          rest -= side * way;
+          move(-side);
+        }
+        pulled = rest;
+      },
+      onend(speed) {
+        const rest = pulled ?? 0;
+        pulled = undefined;
+        // Un geste rapide suffit pour passer à la suivante, sauf s'il revient en arrière.
+        const flick = Math.abs(speed) > 0.4;
+        const step = (flick ? speed : rest) > 0 ? -1 : 1;
+        const far = Math.abs(rest) > (reach(step) ?? Infinity) / 2;
+        if (flick ? speed * rest > 0 : far) move(step);
+      },
+    });
+  }
 
   /**
    * Les couleurs de la vignette, très floues, éclairent le fond. Le flou est fait une fois, sur une
@@ -188,11 +259,12 @@
   {onclose}
   onclick={(event) => event.target === event.currentTarget && dialog.close()}
   aria-label={t.title}
+  {@attach pull}
 >
   {#key light.id}
     <canvas class="glow" width="96" height="60" aria-hidden="true" transition:fade={{ duration: 300 }} {@attach paint}></canvas>
   {/key}
-  <div class="stage">
+  <div class={["stage", { pulled: pulled !== undefined }]}>
     {#each cards as card (card.image?.id ?? "more")}
       <!-- Le clavier et les lecteurs d'écran passent par les flèches de la barre. -->
       <button
@@ -219,7 +291,14 @@
       </button>
     {/each}
   </div>
-  <h2>{game}</h2>
+  <h2>
+    <span class="mark">
+      <SteamImage sources={iconSources(game, icon)}>
+        {#snippet missing()}<SteamImage sources={coverSources(game.app_id, cover)} />{/snippet}
+      </SteamImage>
+    </span>
+    <span class="name">{game.name}</span>
+  </h2>
   <button class="pill icon close" onclick={() => dialog.close()} aria-label={i18n.t.close} title={i18n.t.close}><Icon name="close" /></button>
   {#if status === "loading"}<p class="wait" role="status"><Icon name="spinner" />{t.loading}</p>{/if}
   {#if status === "failed"}<p class="wait" role="alert"><Icon name="warning" />{t.failed}</p>{/if}
@@ -310,6 +389,11 @@
       filter 0.32s,
       opacity 0.32s;
   }
+  /* Les images suivent la souris sans retard. */
+  .pulled .card {
+    cursor: grabbing;
+    transition-property: filter, opacity;
+  }
   .card:not(.current) {
     filter: brightness(0.45);
   }
@@ -378,13 +462,34 @@
   }
   h2 {
     left: 32px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
     max-width: calc(100% - 160px);
-    overflow: hidden;
+    height: 44px;
     font-size: 18px;
-    line-height: 44px;
+    pointer-events: none;
+  }
+  .name {
+    overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    pointer-events: none;
+  }
+  /* La taille exacte des icônes de Steam : agrandies, elles seraient floues. Une jaquette est plus haute. */
+  .mark {
+    flex: none;
+    width: 32px;
+  }
+  .mark:not(:has(img)) {
+    display: none;
+  }
+  .mark :global(img) {
+    display: block;
+    width: 32px;
+    min-height: 32px;
+    max-height: 44px;
+    border-radius: 6px;
+    object-fit: cover;
   }
   .close {
     right: 32px;

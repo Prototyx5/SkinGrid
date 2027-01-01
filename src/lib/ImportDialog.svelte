@@ -19,6 +19,7 @@
     type Crop,
     type Source,
   } from "./crop";
+  import { dragScroll } from "./drag";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import Switch from "./Switch.svelte";
@@ -157,7 +158,7 @@
     </div>
   </div>
 
-  <div class="side">
+  <div class="side" {@attach dragScroll("y")}>
     <h2 id="{id}-title">{t.title}</h2>
     <p>{t.where}</p>
     <div class="slots" role="group" aria-label={i18n.t.images.types}>

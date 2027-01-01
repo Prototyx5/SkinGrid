@@ -4,6 +4,7 @@
   import { errorMessage, getSetup, setLanguage, type Game, type Setup, type Slot } from "./api";
   import Brand from "./Brand.svelte";
   import type { Customs } from "./customs.svelte";
+  import { dragScroll } from "./drag";
   import { i18n, languages, type Language } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import ImagesCard from "./ImagesCard.svelte";
@@ -92,7 +93,7 @@
   });
 </script>
 
-<dialog bind:this={dialog} {onclose} oncancel={cancel} aria-labelledby="settings-title">
+<dialog bind:this={dialog} {onclose} oncancel={cancel} aria-labelledby="settings-title" {@attach dragScroll("y")}>
   <header>
     <Brand />
     {#if leaving}

@@ -198,6 +198,8 @@ export const fr: typeof en = {
       `${count > 1 ? `${count} images` : "1 image"} sur ${games > 1 ? `${games} jeux` : "1 jeu"}, dans le [dossier de Steam](folder:steam)`,
     imageOf: (slot, game) => `${slot} de ${game}`,
     unknownGame: "Ce jeu n'est pas dans vos listes",
+    showImages: "Afficher les images",
+    hideImages: "Masquer",
     noImages: "Aucune image pour l'instant",
     close: "Fermer",
     tour: "Visite guidée",

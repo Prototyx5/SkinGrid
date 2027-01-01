@@ -203,6 +203,8 @@ export const en = {
       `${count === 1 ? "1 image" : `${count} images`} on ${games === 1 ? "1 game" : `${games} games`}, in the [Steam folder](folder:steam)`,
     imageOf: (slot: string, game: string) => `${slot} of ${game}`,
     unknownGame: "This game isn't in your lists",
+    showImages: "Show images",
+    hideImages: "Hide",
     noImages: "No images yet",
     close: "Close",
     tour: "Guided tour",
