@@ -103,7 +103,19 @@ pub struct Image {
     #[serde(default)]
     pub height: u32,
     #[serde(default)]
+    pub nsfw: bool,
+    #[serde(default)]
     pub author: Option<Author>,
+}
+
+/// Image déjà dans Steam, dont on ne sait pas encore si SteamGridDB la dit NSFW.
+#[derive(Debug, Clone, Copy)]
+pub struct Unrated {
+    pub app_id: u32,
+    /// Numéro SteamGridDB, si l'app l'a noté en posant l'image.
+    pub image: Option<u64>,
+    /// Taille du fichier en octets : à défaut de numéro, elle suffit à reconnaître une image.
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -275,6 +287,58 @@ impl SteamGridDb {
         Ok(found)
     }
 
+    /// Cherche ces images, toutes du même emplacement, parmi celles que SteamGridDB dit NSFW.
+    /// Une image absente de la réponse n'a pas pu être vérifiée.
+    pub async fn rate(&self, slot: Slot, unrated: &[Unrated]) -> Result<Vec<(Unrated, bool)>> {
+        let filters = Filters { nsfw_only: true, animated: true };
+        let app_ids: Vec<_> = unrated.iter().map(|image| image.app_id).collect();
+        // La plupart des jeux n'ont aucune image NSFW : une seule requête les écarte tous.
+        let games = self.non_empty(slot.endpoint(), &app_ids, filters).await?;
+        let mut rated = Vec::new();
+        for image in unrated {
+            let nsfw = if games.contains(&image.app_id) {
+                self.is_among(slot, filters, image).await?
+            } else {
+                Some(false)
+            };
+            rated.extend(nsfw.map(|nsfw| (*image, nsfw)));
+        }
+        Ok(rated)
+    }
+
+    /// Dit si une image fait partie de celles que SteamGridDB propose avec ces filtres.
+    async fn is_among(&self, slot: Slot, filters: Filters, wanted: &Unrated) -> Result<Option<bool>> {
+        let mut sure = true;
+        for page in 0.. {
+            let ImagePage { images, has_more, .. } =
+                self.images(wanted.app_id, slot, filters, &[], page).await?;
+            if wanted.image.is_some() {
+                if images.iter().any(|image| Some(image.id) == wanted.image) {
+                    return Ok(Some(true));
+                }
+            } else {
+                for image in &images {
+                    match self.size(&image.url).await? {
+                        Some(size) if size == wanted.size => return Ok(Some(true)),
+                        Some(_) => {}
+                        None => sure = false,
+                    }
+                }
+            }
+            if !has_more {
+                break;
+            }
+        }
+        Ok(sure.then_some(false))
+    }
+
+    /// Taille d'une image, sans la télécharger. `None` si le serveur ne la donne pas.
+    async fn size(&self, url: &str) -> Result<Option<u64>> {
+        let response = http::send(self.client.head(url)).await?;
+        let length = response.headers().get(header::CONTENT_LENGTH).filter(|_| response.status().is_success());
+        Ok(length.and_then(|length| length.to_str().ok()?.parse().ok()))
+    }
+
     /// Vérifie la clé avec une recherche quelconque (Portal 2).
     pub async fn check_key(&self) -> Result<()> {
         let filters = Filters { nsfw_only: false, animated: false };
@@ -386,6 +450,41 @@ mod tests {
         assert!(requests[1].starts_with("GET /heroes/steam/20,30?"));
         assert!(requests[2].starts_with("GET /logos/steam/30?"));
         assert!(requests[3].starts_with("GET /icons/steam/30?"));
+    }
+
+    #[tokio::test]
+    async fn recognises_nsfw_images_by_number_or_by_size() {
+        const SIZED: &str = "douze octets";
+        let (file, _) = serve_all(vec![("200 OK", "court"), ("200 OK", SIZED)]);
+        let has_some = r#"{"success":true,"data":[{"data":[{"id":1}]},{"data":[{"id":1}]},{"data":[]}]}"#;
+        let first = r#"{"success":true,"total":2,"limit":1,"data":[{"id":7,"url":"u","thumb":"t","nsfw":true}]}"#;
+        let second = r#"{"success":true,"total":2,"limit":1,"data":[{"id":8,"url":"u","thumb":"t","nsfw":true}]}"#;
+        let by_size = format!(
+            r#"{{"success":true,"data":[{{"id":1,"url":"{file}/a","thumb":"t"}},{{"id":2,"url":"{file}/b","thumb":"t"}}]}}"#
+        );
+        let (url, requests) =
+            serve_all(vec![("200 OK", has_some), ("200 OK", first), ("200 OK", second), ("200 OK", &by_size)]);
+        let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
+        let wanted = [
+            Unrated { app_id: 10, image: Some(8), size: 1 },
+            Unrated { app_id: 20, image: None, size: SIZED.len() as u64 },
+            Unrated { app_id: 30, image: None, size: 1 },
+        ];
+        let rated = db.rate(Slot::Portrait, &wanted).await.unwrap();
+        assert_eq!(rated.iter().map(|(image, nsfw)| (image.app_id, *nsfw)).collect::<Vec<_>>(), [(10, true), (20, true), (30, false)]);
+        let requests = requests.join().unwrap();
+        assert!(requests[0].starts_with("GET /grids/steam/10,20,30?nsfw=true&types=static%2Canimated&"));
+        assert!(requests[2].starts_with("GET /grids/steam/10?nsfw=true&types=static%2Canimated&page=1&dimensions=600x900%2C"));
+    }
+
+    #[tokio::test]
+    async fn unreadable_sizes_leave_the_image_unrated() {
+        let (file, _) = serve("404 Not Found", "");
+        let found: &str = &format!(r#"{{"success":true,"data":[{{"id":1,"url":"{file}/a","thumb":"t"}}]}}"#);
+        let (url, _) = serve_all(vec![("200 OK", found), ("200 OK", found)]);
+        let db = SteamGridDb::with_base_url("CLE", &url).unwrap();
+        let wanted = [Unrated { app_id: 10, image: None, size: 1 }];
+        assert!(db.rate(Slot::Hero, &wanted).await.unwrap().is_empty());
     }
 
     #[tokio::test]

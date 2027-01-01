@@ -54,6 +54,10 @@ fn steamgriddb(key: &str) -> Result<SteamGridDb> {
     SteamGridDb::new(key)
 }
 
+fn saved_steamgriddb() -> Result<SteamGridDb> {
+    steamgriddb(&secrets::load(Secret::SteamGridDb)?.ok_or(Error::MissingGridKey)?)
+}
+
 /// Séparées des clés : elles se lisent même si le coffre de Windows ne répond pas.
 #[derive(Serialize)]
 struct Preferences {
@@ -170,8 +174,7 @@ async fn family_log_out(app: AppHandle) -> Result<()> {
 
 #[tauri::command]
 async fn games_with_images(app_ids: Vec<u32>, filters: Filters) -> Result<Vec<u32>> {
-    let key = secrets::load(Secret::SteamGridDb)?.ok_or(Error::MissingGridKey)?;
-    steamgriddb(&key)?.games_with_images(&app_ids, filters).await
+    saved_steamgriddb()?.games_with_images(&app_ids, filters).await
 }
 
 #[tauri::command]
@@ -182,8 +185,7 @@ async fn list_images(
     styles: Vec<Style>,
     page: u32,
 ) -> Result<ImagePage> {
-    let key = secrets::load(Secret::SteamGridDb)?.ok_or(Error::MissingGridKey)?;
-    steamgriddb(&key)?.images(app_id, slot, filters, &styles, page).await
+    saved_steamgriddb()?.images(app_id, slot, filters, &styles, page).await
 }
 
 /// Vrai tant que fermer la fenêtre ferait perdre quelque chose. L'interface le tient à jour.
@@ -267,6 +269,7 @@ fn main() {
             library::undo_removal,
             library::restart_steam,
             library::apply_images,
+            library::check_nsfw,
             library::restore_images,
             library::save_images,
             update::check_update,

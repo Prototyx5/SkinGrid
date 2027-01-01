@@ -22,7 +22,7 @@
   import ImageFilters from "./ImageFilters.svelte";
   import ImportDialog from "./ImportDialog.svelte";
   import Lightbox from "./Lightbox.svelte";
-  import { isVideo } from "./media";
+  import { BLUR, isBlurred, isVideo } from "./media";
   import Media from "./Media.svelte";
   import { readChoice, readChoices, readFlag, writeChoice, writeChoices, writeFlag } from "./preferences";
   import { SlotImages, SORTS } from "./slot-images.svelte";
@@ -91,6 +91,9 @@
   );
   const list = $derived(slot.list);
   const inSteam = $derived(author ? undefined : current(slot.id));
+  /** Image floutée que la personne a demandé à voir. */
+  let revealed = $state<string>();
+  const isRevealed = $derived(!!inSteam && revealed === inSteam);
   /** Image de Steam reconnue dans la liste : elle n'est alors pas montrée une deuxième fois à part. */
   const listed = $derived(list.images.find((image) => image.id === applied(slot.id))?.id);
 
@@ -252,9 +255,18 @@
         title={t.keepCurrent}
         onclick={() => onchoose(slot.id, undefined)}
       >
-        <Media src={inSteam} />
+        <Media src={isRevealed ? inSteam.replace(BLUR, "") : inSteam} />
       </button>
       <span class="badge steam"><Icon name="check" />{t.current}</span>
+      {#if isBlurred(inSteam)}
+        <button
+          class="corner beside"
+          aria-label={isRevealed ? t.blur : t.reveal}
+          title={isRevealed ? t.blur : t.reveal}
+          onclick={() => (revealed = isRevealed ? undefined : inSteam)}
+          ><Icon name={isRevealed ? "hide" : "show"} /></button
+        >
+      {/if}
       {@render remove()}
     </div>
   {/if}
@@ -586,6 +598,9 @@
   /* Entiers, et jamais agrandis : une icône de 32 pixels deviendrait floue. */
   :is(.logo, .icon) .tile :global(:is(img, video)) {
     object-fit: scale-down;
+  }
+  :is(.logo, .icon) .tile :global(canvas) {
+    object-fit: contain;
   }
   .logo .pick {
     padding: 14px;

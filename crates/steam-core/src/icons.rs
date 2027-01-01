@@ -48,6 +48,7 @@ pub(crate) struct Icon {
     pub app_id: u32,
     pub image: Option<u64>,
     pub modified: u64,
+    pub size: u64,
 }
 
 /// Le cache de Steam est commun à tous les comptes de l'ordinateur.
@@ -200,7 +201,8 @@ impl Icons {
             .into_iter()
             .map(|(app_id, state)| {
                 let file = fs::metadata(self.file(app_id, self.name(app_id, &state)));
-                Icon { app_id, image: state.image, modified: file.map_or(0, |data| stamp(&data).1) }
+                let (size, modified) = file.map_or((0, 0), |data| stamp(&data));
+                Icon { app_id, image: state.image, modified, size }
             })
             .collect()
     }

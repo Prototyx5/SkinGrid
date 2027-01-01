@@ -12,7 +12,7 @@ use steam_core::{
     artwork::{self, Artwork, CustomImage, Removal, SteamLibrary},
     client,
     icons::IconNames,
-    steamgriddb::Slot,
+    steamgriddb::{Slot, Unrated},
     Error, Language, Result,
 };
 use tauri::{
@@ -43,6 +43,8 @@ pub struct Choice {
     url: String,
     /// Numéro SteamGridDB. Absent pour une image de l'ordinateur.
     id: Option<u64>,
+    /// Ce qu'en dit SteamGridDB. Absent pour une image de l'ordinateur.
+    nsfw: Option<bool>,
 }
 
 /// Image de l'ordinateur prête à être placée.
@@ -110,6 +112,14 @@ impl Choice {
 pub struct Place {
     app_id: u32,
     slot: Slot,
+}
+
+/// Image de Steam à chercher sur SteamGridDB.
+#[derive(Deserialize)]
+pub struct Unchecked {
+    app_id: u32,
+    /// Numéro SteamGridDB, si l'app le connaît.
+    image: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -278,7 +288,36 @@ pub async fn apply_images(app: AppHandle, app_id: u32, choices: Vec<Choice>) -> 
     let _files = files();
     artworks
         .iter()
-        .try_for_each(|(choice, artwork)| library.apply(app_id, choice.slot, artwork, choice.id))
+        .try_for_each(|(choice, artwork)| library.apply(app_id, choice.slot, artwork, choice.id))?;
+    let sizes = library.sizes();
+    let rated: Vec<_> = artworks
+        .iter()
+        .filter_map(|(choice, _)| Some((app_id, choice.slot, *sizes.get(&(app_id, choice.slot))?, choice.nsfw?)))
+        .collect();
+    // Les images sont en place : si cette note se perd, elle sera redemandée à SteamGridDB.
+    let _ = library.rate(&rated);
+    Ok(())
+}
+
+/// Cherche sur SteamGridDB si ces images, toutes du même emplacement, sont NSFW, et s'en souvient.
+/// Renvoie les jeux dont l'image est NSFW.
+#[tauri::command]
+pub async fn check_nsfw(app: AppHandle, slot: Slot, images: Vec<Unchecked>) -> Result<Vec<u32>> {
+    let library = library(&app)?;
+    let sizes = {
+        let _files = files();
+        library.sizes()
+    };
+    let unrated: Vec<_> = images
+        .iter()
+        .filter_map(|Unchecked { app_id, image }| {
+            Some(Unrated { app_id: *app_id, image: *image, size: *sizes.get(&(*app_id, slot))? })
+        })
+        .collect();
+    let rated = crate::saved_steamgriddb()?.rate(slot, &unrated).await?;
+    let _files = files();
+    library.rate(&rated.iter().map(|(image, nsfw)| (image.app_id, slot, image.size, *nsfw)).collect::<Vec<_>>())?;
+    Ok(rated.iter().filter(|(_, nsfw)| *nsfw).map(|(image, _)| image.app_id).collect())
 }
 
 /// Remet les images que l'app avait remplacées pour ce jeu.

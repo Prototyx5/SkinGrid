@@ -71,6 +71,8 @@ export interface GridImage {
   thumb: string;
   width: number;
   height: number;
+  /** Absent pour une image de l'ordinateur. */
+  nsfw?: boolean;
   author: Author | null;
   /** Image de l'ordinateur dont celle-ci vient, et la partie gardée. */
   source?: { from: Source; crop?: Crop };
@@ -139,6 +141,8 @@ export interface CustomImage {
   image: number | null;
   /** Jeu ajouté à la main dans Steam, qui n'a pas d'image d'origine. */
   non_steam: boolean;
+  /** SteamGridDB la dit NSFW. `null` si l'app ne l'a pas encore cherché. */
+  nsfw: boolean | null;
 }
 
 export interface Removal {
@@ -151,6 +155,7 @@ export interface Choice {
   url: string;
   /** Numéro SteamGridDB. Absent pour une image de l'ordinateur. */
   id?: number;
+  nsfw?: boolean;
 }
 
 export interface Place {
@@ -159,6 +164,9 @@ export interface Place {
 }
 
 export const customImages = () => invoke<{ folder: string; images: CustomImage[]; lost_icons: number[] }>("custom_images");
+/** Cherche si ces images d'un même emplacement sont NSFW. Renvoie les jeux pour lesquels c'est le cas. */
+export const checkNsfw = (slot: Slot, images: CustomImage[]) =>
+  invoke<number[]>("check_nsfw", { slot, images: images.map(({ app_id, image }) => ({ app_id, image })) });
 /** Remet les icônes que Steam a remplacées par celles d'origine. */
 export const putIconsBack = () => invoke<void>("put_icons_back");
 /** Laisse à Steam les icônes qu'il a remises. */

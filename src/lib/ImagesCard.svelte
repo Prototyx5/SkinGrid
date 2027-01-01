@@ -123,9 +123,19 @@
   </div>
 
   <div class="foot">
-    <div class="keep">
+    <div class="option">
       <Switch bind:checked={() => customs.keep, setKeep} disabled={saving} label={t.keep} />
       <small>{t.keepHelp}</small>
+    </div>
+    <div class="option">
+      <Switch bind:checked={() => customs.blur, customs.setBlur} label={t.blur} />
+      <small>{t.blurHelp}</small>
+      {#if customs.checkError}
+        <p role="alert">{customs.checkError}</p>
+        <button class="pill" onclick={customs.checkNsfw}><Icon name="refresh" />{i18n.t.retry}</button>
+      {:else if customs.blur && !customs.error}
+        <small role="status">{customs.unchecked ? t.blurChecking(customs.unchecked) : t.blurred(customs.blurred)}</small>
+      {/if}
     </div>
     {#if !customs.error}
       <div class="row">
@@ -214,6 +224,9 @@
   .mosaic :is(.logo, .icon) :global(:is(img, video)) {
     object-fit: scale-down;
   }
+  .mosaic :is(.logo, .icon) :global(canvas) {
+    object-fit: contain;
+  }
   .removal {
     display: flex;
     flex-wrap: wrap;
@@ -230,15 +243,21 @@
   .foot {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 12px 24px;
   }
-  .keep {
+  .option {
     flex: 1 1 280px;
   }
-  .keep small {
+  .option small {
     display: block;
+  }
+  .option > :is([role], .pill) {
+    margin-top: 6px;
+  }
+  .option [role="status"] {
+    color: var(--text);
   }
   .row {
     align-items: center;

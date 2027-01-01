@@ -1,5 +1,6 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
 import {
+  checkNsfw,
   customImages,
   errorMessage,
   forgetLostIcons,
@@ -18,9 +19,17 @@ import {
   type Slot,
 } from "./api";
 
+import { BLUR } from "./media";
+import { readFlag, writeFlag } from "./preferences";
 import { steam } from "./steam.svelte";
 
 const key = (appId: number, slot: Slot) => `${appId} ${slot}`;
+const address = ({ app_id, slot, modified }: CustomImage) =>
+  `${convertFileSrc("", "steam-image")}${app_id}/${slot}?v=${modified}`;
+
+/** Images cherchées sur SteamGridDB en une fois, et recherches faites ensemble. */
+const BATCH = 25;
+const WORKERS = 3;
 
 /** Images personnalisées présentes dans Steam, quel que soit l'outil qui les a posées. */
 export class Customs {
@@ -34,6 +43,15 @@ export class Customs {
   lostIcons = $state.raw<number[]>([]);
   /** Le dossier de Steam a été lu au moins une fois. */
   loaded = $state(false);
+
+  /** Flouter dans l'app les images que SteamGridDB dit NSFW. */
+  blur = $state(readFlag("blur_nsfw", false));
+  /** Réponses de SteamGridDB depuis l'ouverture de l'app, par adresse d'image. */
+  #checked = $state.raw<ReadonlyMap<string, boolean>>(new Map());
+  /** Images dont on attend encore la réponse. */
+  unchecked = $state(0);
+  checkError = $state("");
+  #check = 0;
 
   /** Dernier retrait, que la personne peut encore annuler. */
   removal = $state.raw<Removal & { game?: string; slots?: Slot[] }>();
@@ -74,7 +92,51 @@ export class Customs {
       this.lostIcons = [];
     }
     this.loaded = true;
+    this.checkNsfw();
   }
+
+  #isNsfw = (image: CustomImage) => image.nsfw ?? this.#checked.get(address(image));
+  /** Nombre d'images floutées. */
+  blurred = $derived(this.blur ? this.images.filter(this.#isNsfw).length : 0);
+
+  setBlur = (blur: boolean) => {
+    this.blur = blur;
+    writeFlag("blur_nsfw", blur);
+    this.checkNsfw();
+  };
+
+  /**
+   * L'app note si une image est NSFW quand elle la pose. Pour les autres (version plus ancienne,
+   * autre outil), elle le demande à SteamGridDB, une seule fois et seulement si cela sert.
+   */
+  checkNsfw = async () => {
+    const check = ++this.#check;
+    this.checkError = "";
+    // SteamGridDB ne connaît pas les jeux ajoutés à la main.
+    const unknown = this.blur
+      ? this.images.filter((image) => !image.non_steam && this.#isNsfw(image) === undefined)
+      : [];
+    this.unchecked = unknown.length;
+    const batches = SLOTS.flatMap((slot) => {
+      const images = unknown.filter((image) => image.slot === slot);
+      return Array.from({ length: Math.ceil(images.length / BATCH) }, (_, i) => images.slice(i * BATCH, (i + 1) * BATCH));
+    });
+    const work = async () => {
+      for (let batch = batches.shift(); batch && check === this.#check; batch = batches.shift()) {
+        const found = new Set(await checkNsfw(batch[0].slot, batch));
+        this.#checked = new Map([...this.#checked, ...batch.map((image) => [address(image), found.has(image.app_id)] as const)]);
+        if (check === this.#check) this.unchecked -= batch.length;
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: WORKERS }, work));
+    } catch (e) {
+      if (check !== this.#check) return;
+      this.#check++;
+      this.unchecked = 0;
+      this.checkError = errorMessage(e);
+    }
+  };
 
   /** Relit le dossier de Steam puis, si la personne l'a demandé, y remet les images perdues. */
   async load() {
@@ -165,8 +227,9 @@ export class Customs {
   slots = (appId: number) => SLOTS.filter((slot) => this.has(appId, slot));
   hadPrevious = (appId: number) => SLOTS.some((slot) => this.#images.get(key(appId, slot))?.had_previous);
 
+  /** Adresse de l'image. Sa fin dit si elle doit être floutée : voir `isBlurred`. */
   url(appId: number, slot: Slot): string | undefined {
     const image = this.#images.get(key(appId, slot));
-    return image && `${convertFileSrc("", "steam-image")}${appId}/${slot}?v=${image.modified}`;
+    return image && address(image) + (this.blur && this.#isNsfw(image) ? BLUR : "");
   }
 }

@@ -148,7 +148,7 @@
   const listChoices = (find: (slot: Slot) => GridImage | undefined): Choice[] =>
     SLOTS.flatMap((slot) => {
       const image = find(slot);
-      return image ? [{ slot, url: image.url, id: isImported(image) ? undefined : image.id }] : [];
+      return image ? [{ slot, url: image.url, id: isImported(image) ? undefined : image.id, nsfw: image.nsfw }] : [];
     });
   const selection = $derived(listChoices((slot) => chosen[slot]));
   /** Une image déjà appliquée peut encore être téléchargée. */

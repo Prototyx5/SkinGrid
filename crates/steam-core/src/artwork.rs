@@ -211,6 +211,8 @@ pub struct CustomImage {
     pub image: Option<u64>,
     /// Jeu ajouté à la main dans Steam : sans cette image, il n'en aurait aucune.
     pub non_steam: bool,
+    /// SteamGridDB dit cette image NSFW. `None` si l'app ne l'a pas encore cherché.
+    pub nsfw: Option<bool>,
 }
 
 /// Résultat d'un retrait d'images.
@@ -234,6 +236,14 @@ struct Backup {
     image: Option<u64>,
 }
 
+/// Ce que SteamGridDB dit d'une image. Sa taille montre si le fichier a été remplacé depuis :
+/// contrairement à la date, elle ne change pas quand l'app remet l'image après un retrait.
+#[derive(Serialize, Deserialize)]
+struct Rating {
+    size: u64,
+    nsfw: bool,
+}
+
 const BACKUP_FILE: &str = "backup.json";
 const KEPT_FILE: &str = "kept.json";
 
@@ -252,6 +262,7 @@ pub struct SteamLibrary {
     kept: PathBuf,
     removed: PathBuf,
     cache: PathBuf,
+    ratings: PathBuf,
     icons: Icons,
 }
 
@@ -283,6 +294,7 @@ impl SteamLibrary {
             grid: config.join("grid"),
             backups: data.join("backups").join(&account),
             kept: data.join("kept").join(&account),
+            ratings: data.join("nsfw").join(format!("{account}.json")),
             removed: removed_folder(data).join(account),
             cache: steam.join("appcache").join("librarycache"),
             icons: Icons::open(steam, data, icons),
@@ -442,7 +454,37 @@ impl SteamLibrary {
         files
     }
 
+    fn ratings(&self) -> BTreeMap<String, Rating> {
+        fs::read(&self.ratings)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    /// Note, pour des images de ces tailles, si SteamGridDB les dit NSFW.
+    pub fn rate(&self, rated: &[(u32, Slot, u64, bool)]) -> Result<()> {
+        let mut ratings = self.ratings();
+        for &(app_id, slot, size, nsfw) in rated {
+            ratings.insert(Self::stem(app_id, slot), Rating { size, nsfw });
+        }
+        let state = serde_json::to_vec(&ratings).map_err(|e| Error::Storage(e.to_string()))?;
+        if let Some(folder) = self.ratings.parent() {
+            fs::create_dir_all(folder).map_err(storage)?;
+        }
+        fs::write(&self.ratings, state).map_err(storage)
+    }
+
+    /// Taille de chaque image personnalisée en place.
+    pub fn sizes(&self) -> BTreeMap<(u32, Slot), u64> {
+        let icons = self.icons.list().into_iter().map(|icon| ((icon.app_id, Slot::Icon), icon.size));
+        self.files().into_iter().map(|(place, file)| (place, file.stamp.0)).chain(icons).collect()
+    }
+
     pub fn custom_images(&self) -> Vec<CustomImage> {
+        let ratings = self.ratings();
+        let nsfw = |app_id, slot, size| {
+            ratings.get(&Self::stem(app_id, slot)).filter(|rating| rating.size == size).map(|rating| rating.nsfw)
+        };
         let icons = self.icons.list().into_iter().map(|icon| CustomImage {
             app_id: icon.app_id,
             slot: Slot::Icon,
@@ -451,6 +493,7 @@ impl SteamLibrary {
             had_previous: false,
             image: icon.image,
             non_steam: false,
+            nsfw: nsfw(icon.app_id, Slot::Icon, icon.size),
         });
         self.files()
             .into_iter()
@@ -464,6 +507,7 @@ impl SteamLibrary {
                     image: backup.as_ref().and_then(|backup| backup.image),
                     had_previous: backup.is_some_and(|backup| !backup.originals.is_empty()),
                     non_steam: app_id >= NON_STEAM,
+                    nsfw: nsfw(app_id, slot, file.stamp.0),
                 }
             })
             .chain(icons)
@@ -1078,6 +1122,33 @@ mod tests {
         assert!(library.restore(620, Slot::Icon).unwrap());
         assert_eq!(shown(), b"officielle");
         assert_eq!(names(folder.icon(ICON).parent().unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn nsfw_ratings_follow_their_image() {
+        let folder = Folder::new();
+        folder.write("440_hero.png", b"autre outil");
+        let library = folder.library();
+        library.apply(620, Slot::Hero, &png(1), Some(7)).unwrap();
+        library.apply(620, Slot::Icon, &png(1), Some(8)).unwrap();
+        let rated = || library.custom_images().iter().map(|image| image.nsfw).collect::<Vec<_>>();
+        assert_eq!(rated(), [None, None, None]);
+
+        let sizes = library.sizes();
+        let rate = |app_id, slot, nsfw| library.rate(&[(app_id, slot, sizes[&(app_id, slot)], nsfw)]).unwrap();
+        rate(440, Slot::Hero, false);
+        rate(620, Slot::Hero, true);
+        rate(620, Slot::Icon, true);
+        assert_eq!(rated(), [Some(false), Some(true), Some(true)]);
+
+        // Un retrait annulé ne fait pas oublier ce qu'on savait.
+        library.reset().unwrap();
+        library.undo_removal().unwrap();
+        assert_eq!(rated(), [Some(false), Some(true), Some(true)]);
+
+        // Une autre image a pris la place.
+        folder.write("620_hero.png", b"une image d'une autre taille");
+        assert_eq!(rated(), [Some(false), None, Some(true)]);
     }
 
     #[test]
