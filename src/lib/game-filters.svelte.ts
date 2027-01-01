@@ -59,10 +59,6 @@ export class GameFilters {
     if (state === "custom" || Object.values(this.slots).every((other) => other === "original")) this.#any = false;
   }
 
-  clear() {
-    this.setGames("all");
-    this.onlyCovered = false;
-  }
 
   /** Dit si les images personnalisées d'un jeu correspondent. `has` dit si une image a été changée. */
   matches(has: (slot: Slot) => boolean) {

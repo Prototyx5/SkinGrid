@@ -267,9 +267,14 @@
   }
 
   const filtering = $derived(gameFilters.active || query.trim() !== "");
+  /**
+   * « Avec images SteamGridDB » reste mis tant qu'un autre filtre peut expliquer la liste vide : le retirer
+   * montrerait aussi les jeux sans image à proposer, comme ceux qui n'ont que du NSFW.
+   */
   function clearFilters() {
+    if (!gameFilters.byImage && !query.trim()) gameFilters.onlyCovered = false;
     query = "";
-    gameFilters.clear();
+    gameFilters.setGames("all");
   }
 
   let searchField: HTMLInputElement;
