@@ -1,0 +1,41 @@
+# Met à jour la vraie app sous Windows : une erreur ici empêcherait les gens de recevoir la correction.
+name: Update test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/update-test.yml
+      - scripts/test-update.mjs
+      - crates/steam-core/src/install.rs
+      - crates/steam-core/src/update.rs
+      - src-tauri/src/main.rs
+      - src-tauri/src/update.rs
+      - Cargo.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Build both versions
+        run: |
+          build() { cargo build -p skingrid --locked --features custom-protocol && cp target/debug/skingrid.exe "$1"; }
+          build old.exe
+          TAURI_CONFIG='{"version":"9.9.9"}' build new.exe
+      - run: node scripts/test-update.mjs old.exe new.exe
+        timeout-minutes: 8

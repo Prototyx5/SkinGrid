@@ -8,6 +8,7 @@ mod error;
 pub mod family;
 mod http;
 pub mod icons;
+pub mod install;
 mod language;
 pub mod secrets;
 pub mod steamgriddb;

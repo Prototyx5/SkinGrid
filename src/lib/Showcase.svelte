@@ -6,7 +6,6 @@
     errorMessage,
     fullImage,
     isImported,
-    openLink,
     restoreImages,
     saveImages,
     SLOTS,
@@ -15,7 +14,6 @@
     type Game,
     type GridImage,
     type Slot,
-    type Update,
   } from "./api";
   import Brand from "./Brand.svelte";
   import Cover from "./Cover.svelte";
@@ -40,6 +38,7 @@
   import Switch from "./Switch.svelte";
   import Tour from "./Tour.svelte";
   import { unsaved } from "./unsaved.svelte";
+  import UpdateNotice from "./UpdateNotice.svelte";
   import { updates } from "./updates.svelte";
 
   interface Props {
@@ -207,6 +206,25 @@
       await customs.load();
       return done ? t.game.applied : undefined;
     });
+
+  /** Applique les images choisies pour tous les jeux, avant un redémarrage de l'app. */
+  async function applyAll() {
+    try {
+      for (const [id, images] of Object.entries(choices)) {
+        const list = listChoices((slot) => images[slot]);
+        if (!list.length) continue;
+        await applyImages(Number(id), list);
+        steam.changed();
+        applied = { ...applied, [id]: { ...applied[Number(id)], ...images } };
+        choices = { ...choices, [id]: {} };
+      }
+    } catch (e) {
+      notice = { text: errorMessage(e), failed: true };
+      throw e;
+    } finally {
+      await customs.load();
+    }
+  }
 
   const save = () =>
     run("save", async () => {
@@ -546,27 +564,25 @@
         <button class="pill primary" onclick={() => customs.answerLostIcons(true)}><Icon name="undo" />{t.lostIcons.putBack(customs.lostIcons.length)}</button>
       </div>
     {/if}
-    {#if updates.available && !updates.dismissed}
-      {@render update(updates.available)}
+    {#if updates.installed}
+      <div class="toast">
+        <span class="installed"><Icon name="check" /></span>
+        <p role="status">{t.update.installed(updates.version)}</p>
+        <button class="pill icon" aria-label={t.close} title={t.close} onclick={() => (updates.installed = false)}>
+          <Icon name="close" />
+        </button>
+      </div>
     {/if}
+    {#if updates.shown}<UpdateNotice onapply={applyAll} />{/if}
   </div>
 </div>
-
-{#snippet update({ version, url }: Update)}
-  <div class="toast">
-    <p role="status">{t.update.available(version)}</p>
-    <button class="pill" onclick={() => (updates.dismissed = true)}><Icon name="clock" />{t.update.later}</button>
-    <button class="pill primary" onclick={() => openLink(url).catch((e) => (notice = { text: errorMessage(e), failed: true }))}>
-      <Icon name="external" />{t.update.download}
-    </button>
-  </div>
-{/snippet}
 
 {#if settings}
   <Settings
     {customs}
     {games}
     familyGames={family.games && familyGames}
+    onapply={applyAll}
     onsaved={(result, newAccount) => {
       onsaved(result, newAccount);
       // Une nouvelle clé peut débloquer la liste d'images affichée derrière.
@@ -802,6 +818,10 @@
     background: var(--panel);
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
     font-size: 14px;
+  }
+  .installed {
+    display: flex;
+    color: var(--done);
   }
   .toast p {
     margin-right: 6px;

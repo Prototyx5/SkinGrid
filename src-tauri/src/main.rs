@@ -215,6 +215,10 @@ fn ask_before_closing(window: &Window, event: &WindowEvent) {
 }
 
 fn main() {
+    let context = tauri::generate_context!();
+    if update::install_prepared(&context.package_info().version.to_string()) {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(session::Session::default())
@@ -222,6 +226,7 @@ fn main() {
         .manage(library::Imports::default())
         .manage(library::KnownIcons::default())
         .manage(Unsaved::default())
+        .manage(update::Updater::default())
         .on_window_event(ask_before_closing)
         .setup(|app| {
             let app = app.handle().clone();
@@ -265,10 +270,15 @@ fn main() {
             library::restore_images,
             library::save_images,
             update::check_update,
+            update::download_update,
+            update::cancel_update,
+            update::install_update,
+            update::update_outcome,
             links::open_link,
             links::open_steam_folder,
             links::open_saved_folder
         ])
-        .run(tauri::generate_context!())
-        .expect("the app could not start");
+        .build(context)
+        .expect("the app could not start")
+        .run(update::on_run_event);
 }

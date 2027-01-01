@@ -40,6 +40,8 @@ pub enum Error {
     NoIcon,
     #[error("this file is not a usable image")]
     UnknownImage,
+    #[error("the downloaded file is damaged")]
+    Damaged,
     #[error("too many requests")]
     RateLimited,
     #[error("the server answered with code {0}")]
@@ -75,6 +77,7 @@ impl Error {
             Error::SteamStillOpen => "steam_still_open",
             Error::NoIcon => "no_icon",
             Error::UnknownImage => "unknown_image",
+            Error::Damaged => "damaged",
             Error::RateLimited => "rate_limited",
             Error::Status(_) => "status",
             Error::Timeout => "timeout",

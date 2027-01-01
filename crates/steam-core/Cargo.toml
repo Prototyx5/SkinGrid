@@ -19,3 +19,8 @@ winreg = "0.55"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt", "time"] }
+
+# Ce test lance des copies de lui-même : il a besoin de sa propre fonction main.
+[[test]]
+name = "install"
+harness = false

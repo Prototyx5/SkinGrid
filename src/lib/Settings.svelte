@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { getVersion } from "@tauri-apps/api/app";
   import { onMount } from "svelte";
   import AccountCard from "./AccountCard.svelte";
-  import { errorMessage, getSetup, openLink, setLanguage, type Game, type Setup, type Slot } from "./api";
+  import { errorMessage, getSetup, setLanguage, type Game, type Setup, type Slot } from "./api";
   import Brand from "./Brand.svelte";
   import type { Customs } from "./customs.svelte";
   import { i18n, languages, type Language } from "./i18n/index.svelte";
@@ -10,19 +9,22 @@
   import ImagesCard from "./ImagesCard.svelte";
   import KeyCard from "./KeyCard.svelte";
   import { unsaved } from "./unsaved.svelte";
-  import { updates } from "./updates.svelte";
+  import UpdateSteps from "./UpdateSteps.svelte";
+  import { updates, WAYS } from "./updates.svelte";
 
   interface Props {
     customs: Customs;
     games: Game[];
     /** Absent tant que la famille n'est pas connectée. */
     familyGames?: Game[];
+    /** Applique toutes les images choisies. */
+    onapply: () => Promise<void>;
     onsaved: (games: Game[], newAccount: boolean) => void;
     onopen: (game: Game, slot: Slot) => void;
     ontour: () => void;
     onclose: () => void;
   }
-  let { customs, games, familyGames, onsaved, onopen, ontour, onclose }: Props = $props();
+  let { customs, games, familyGames, onapply, onsaved, onopen, ontour, onclose }: Props = $props();
 
   const t = $derived(i18n.t.preferences);
   const known = $derived(new Map([...(familyGames ?? []), ...games].map((game) => [game.app_id, game])));
@@ -132,22 +134,39 @@
 
       <div>
         <h3>
-          <Icon name="info" />
+          <Icon name="download" />
           <span>
             {i18n.t.update.title}
             <small>
-              {#await getVersion() then version}{version}{/await}{#if updates.checked && !updates.available && !updates.error}, {i18n.t.update.upToDate(i18n.time(updates.checked))}{/if}
+              {i18n.t.update.version(updates.version)}{#if updates.checked && !updates.available && !updates.error}, {i18n.t.update.upToDate(i18n.time(updates.checked))}{/if}
             </small>
           </span>
         </h3>
-        {#if updates.available}
+        <div class="tabs" role="group" aria-label={i18n.t.update.title}>
+          {#each WAYS as way (way)}
+            <button aria-pressed={updates.way === way} onclick={() => (updates.way = way)}>{i18n.t.update.ways[way]}</button>
+          {/each}
+        </div>
+        <small>{i18n.t.update.wayHelp[updates.way]}</small>
+        {#if updates.stage}
+          <UpdateSteps {onapply} />
+        {:else if updates.available}
           <div class={["found", { fresh: updates.answered }]} role="status">
             <p>{i18n.t.update.available(updates.available.version)}</p>
-            <small>{i18n.t.update.help}</small>
+            {#if !updates.available.writable && updates.way !== "site"}<small>{i18n.t.update.locked}</small>{/if}
           </div>
-          <button class="pill primary" {@attach found} onclick={() => attempt(() => openLink(updates.available!.url))}>
-            <Icon name="external" />{i18n.t.update.download}
-          </button>
+          <div class="row">
+            {#if updates.available.writable && updates.way !== "site"}
+              <button class="pill primary" {@attach found} onclick={() => updates.install()}>
+                <Icon name="refresh" />{i18n.t.update.install}
+              </button>
+              <button class="pill" onclick={() => updates.openSite()}><Icon name="external" />{i18n.t.update.openSite}</button>
+            {:else}
+              <button class="pill primary" {@attach found} onclick={() => updates.openSite()}>
+                <Icon name="external" />{i18n.t.update.openSite}
+              </button>
+            {/if}
+          </div>
         {:else}
           <!-- Le résultat s'affiche là où la personne vient de cliquer. Le bouton garde sa largeur et le focus. -->
           <button

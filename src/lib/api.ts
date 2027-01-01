@@ -1,4 +1,4 @@
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { Crop, Source } from "./crop";
 import { i18n, type Language } from "./i18n/index.svelte";
 
@@ -91,10 +91,26 @@ export const setLanguage = (language: Language) => invoke<void>("set_language", 
 export interface Update {
   version: string;
   url: string;
+  /** Taille du fichier, en octets. */
+  size: number;
+  /** L'app peut écrire dans son dossier, donc se remplacer. */
+  writable: boolean;
 }
 
 /** Renvoie la nouvelle version de l'app, ou `null` si celle-ci est à jour. */
 export const checkUpdate = () => invoke<Update | null>("check_update");
+/** Renvoie `false` si le téléchargement a été annulé. */
+export function downloadUpdate(onprogress: (received: number) => void) {
+  const progress = new Channel<number>();
+  progress.onmessage = onprogress;
+  return invoke<boolean>("download_update", { progress });
+}
+/** Arrête le téléchargement, ou oublie la version déjà prête. */
+export const cancelUpdate = () => invoke<void>("cancel_update");
+/** Remplace l'app et la rouvre. Ne revient que si elle n'a pas pu être remplacée. */
+export const installUpdate = () => invoke<void>("install_update");
+/** Ce que la dernière mise à jour a donné. À appeler une fois l'interface affichée. */
+export const updateOutcome = () => invoke<"installed" | "failed" | null>("update_outcome");
 
 /** Ouvre une page dans le navigateur de la personne. */
 export const openLink = (url: string) => invoke<void>("open_link", { url });

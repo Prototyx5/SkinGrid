@@ -27,6 +27,10 @@ In development builds, these variables replace the real services with fake ones:
 - `STEAM_GRID_UPDATE_URL`: address of the latest release, as returned by GitHub.
 - `STEAM_GRID_SAVE_DIR`: download folder, without the folder picker.
 
+## Updates
+
+The app replaces its own file (`crates/steam-core/src/install.rs`). The "Update test" workflow does it for real on Windows each time this code changes: normal update, new version that doesn't open, update installed at the next launch.
+
 ## Building from Linux
 
 To build from Linux, install `mingw-w64` and the Rust target `x86_64-pc-windows-gnu`, then add `-- --target x86_64-pc-windows-gnu` to the build command. `WebView2Loader.dll` must then stay next to `SkinGrid.exe`.

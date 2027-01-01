@@ -34,7 +34,7 @@
 
   async function start() {
     // Sans attendre la réponse : un échec ne se voit que dans les réglages.
-    updates.check();
+    updates.start();
     const { language } = await getPreferences();
     if (!language) {
       asking = "language";

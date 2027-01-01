@@ -1,15 +1,25 @@
 import { errorMessage, restartSteam } from "./api";
+import { readFlag, writeFlag } from "./preferences";
 
 /** Steam ne montre les images changées qu'après un redémarrage. */
 class Steam {
   /** Des images ont changé depuis le dernier redémarrage demandé ici. */
-  outdated = $state(false);
+  outdated = $state(readFlag("steam_outdated", false));
   restarting = $state(false);
   restarted = $state(false);
   #failure = $state.raw<unknown>();
 
   get error() {
     return this.#failure === undefined ? "" : errorMessage(this.#failure);
+  }
+
+  constructor() {
+    localStorage.removeItem("steam_outdated");
+  }
+
+  /** L'app va redémarrer pour se mettre à jour : Steam, lui, restera à redémarrer. */
+  remember() {
+    writeFlag("steam_outdated", this.outdated);
   }
 
   /** À appeler quand une image vient de changer dans le dossier de Steam. */
