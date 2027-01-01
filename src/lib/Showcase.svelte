@@ -118,20 +118,29 @@
   const familyGames = $derived(family.games?.filter((game) => !owned.has(game.app_id)) ?? []);
   const listed = $derived(source === "mine" ? games : familyGames);
   const indexed = $derived(listed.map((game) => ({ game, key: normalize(game.name) })));
+  /** Dit si les filtres de la liste gardent ce jeu. `undefined` tant qu'on ne le sait pas encore. */
+  function kept({ app_id }: Game) {
+    if (onlyCovered && !coverage.has(app_id)) return coverage.knows(app_id) ? false : undefined;
+    if (changes === "all") return true;
+    if (!customs.loaded) return undefined;
+    return changes === "none" ? !customs.changed(app_id) : !customs.has(app_id, changes);
+  }
   const visible = $derived.by(() => {
     const words = normalize(query).split(" ");
-    return indexed
-      .filter(({ key }) => words.every((word) => key.includes(word)))
-      .map(({ game }) => game)
-      .filter((game) => !onlyCovered || coverage.has(game.app_id))
-      .filter((game) => {
-        if (changes === "all") return true;
-        return changes === "none" ? !customs.changed(game.app_id) : !customs.has(game.app_id, changes);
-      });
+    return indexed.filter(({ game, key }) => words.every((word) => key.includes(word)) && kept(game)).map(({ game }) => game);
+  });
+  /** Premier jeu de la liste, sans la recherche : il ne change pas à chaque lettre tapée. */
+  const first = $derived.by(() => {
+    const game = listed.find((game) => kept(game) !== false);
+    return game && kept(game) ? game : undefined;
   });
   /** La famille n'est pas connectée : il n'y a ni liste ni jeu à montrer. */
   const invited = $derived(source === "family" && !family.games);
-  const selected = $derived(picked[source] ?? listed[0]);
+  /** Absent quand la liste n'a aucun jeu : la partie de droite, et donc ses actions, ne s'affichent pas. */
+  const selected = $derived((picked[source] ?? first) as Game);
+  /** Un filtre a changé : le jeu affiché dans cette liste peut ne plus y être. */
+  let review = $state.raw({ mine: false, family: false });
+  let shown: Game | undefined;
   const chosen = $derived(choices[selected?.app_id] ?? {});
 
   const chosenSlots = $derived(SLOTS.filter((slot) => chosen[slot]));
@@ -158,8 +167,14 @@
     done = false;
   }
 
-  function select(game: Game, wanted?: Slot) {
+  /** Garde ce jeu affiché, même si ce que la personne en fait le retire de la liste filtrée. */
+  function pin(game = selected) {
     picked = { ...picked, [source]: game };
+    review = { ...review, [source]: false };
+  }
+
+  function select(game: Game, wanted?: Slot) {
+    pin(game);
     slot = wanted;
     visit++;
     notice = undefined;
@@ -249,6 +264,7 @@
   );
 
   async function remove(slots: Slot[]) {
+    pin();
     notice = undefined;
     done = false;
     await customs.remove(selected.app_id, selected.name, slots);
@@ -282,6 +298,16 @@
     writeChoice("changes", changes);
   });
 
+  // Le jeu affiché reste le même quand un filtre change, sauf si ce filtre le cache.
+  $effect.pre(() => {
+    void [changes, onlyCovered, onlyCovered && [filters.nsfw_only, filters.animated]];
+    untrack(() => {
+      if (!shown) return;
+      picked = { ...picked, [source]: shown };
+      review = { mine: true, family: true };
+    });
+  });
+
   $effect(() => {
     // Dépend du filtre, des jeux listés et des filtres d'images.
     if (onlyCovered) {
@@ -290,6 +316,22 @@
       untrack(() => coverage.check(ids, wanted));
     } else untrack(() => coverage.stop());
   });
+
+  // Après la vérification ci-dessus, qui met à jour ce que l'on sait de chaque jeu.
+  $effect(() => {
+    const game = picked[source];
+    if (!game || !review[source]) return;
+    const keep = Object.values(choices[game.app_id] ?? {}).some(Boolean) || kept(game);
+    if (keep === undefined) return;
+    review = { ...review, [source]: false };
+    if (!keep) {
+      picked = { ...picked, [source]: undefined };
+      slot = undefined;
+      notice = undefined;
+      done = false;
+    }
+  });
+  $effect(() => void (shown = selected));
 
   onMount(() => customs.load());
 
@@ -322,6 +364,7 @@
   }
 
   function choose(slot: Slot, image: GridImage | undefined) {
+    pin();
     choices = { ...choices, [selected.app_id]: { ...chosen, [slot]: image } };
     notice = undefined;
     done = false;
@@ -409,14 +452,14 @@
       {#if family.error}<p role="alert">{family.error}</p>{/if}
       <p>
         {listed.length
-          ? coverage.remaining
+          ? coverage.remaining || !customs.loaded
             ? t.library.searching
             : t.library.noMatch
           : source === "mine"
             ? t.library.noGames
             : t.library.noFamilyGames}
       </p>
-      {#if listed.length && filtering && !coverage.remaining}
+      {#if listed.length && filtering && !coverage.remaining && customs.loaded}
         <button class="pill" onclick={clearFilters}><Icon name="close" />{t.library.clearFilters}</button>
       {/if}
     {/snippet}

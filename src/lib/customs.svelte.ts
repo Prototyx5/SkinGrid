@@ -32,6 +32,8 @@ export class Customs {
   putBack = $state.raw<Place[]>([]);
   /** Jeux dont Steam a remis l'icône d'origine, sans que l'app y touche. */
   lostIcons = $state.raw<number[]>([]);
+  /** Le dossier de Steam a été lu au moins une fois. */
+  loaded = $state(false);
 
   /** Dernier retrait, que la personne peut encore annuler. */
   removal = $state.raw<Removal & { game?: string; slots?: Slot[] }>();
@@ -71,12 +73,13 @@ export class Customs {
       this.#images = new Map();
       this.lostIcons = [];
     }
+    this.loaded = true;
   }
 
   /** Relit le dossier de Steam puis, si la personne l'a demandé, y remet les images perdues. */
   async load() {
-    this.keep = (await getPreferences()).keep_images;
     await this.#read();
+    this.keep = (await getPreferences()).keep_images;
     if (!this.keep || this.error) return;
     try {
       const putBack = await keepImages();

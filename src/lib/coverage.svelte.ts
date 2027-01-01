@@ -23,11 +23,14 @@ function read(key: string): Saved {
 /** Sait quels jeux ont des images sur SteamGridDB, en vérifiant peu à peu et en s'en souvenant. */
 export class Coverage {
   #found = $state.raw<ReadonlySet<number>>(new Set());
+  #known = $state.raw<ReadonlySet<number>>(new Set());
   remaining = $state(0);
   error = $state("");
   #run = 0;
 
   has = (appId: number) => this.#found.has(appId);
+  /** Faux tant que la réponse de SteamGridDB pour ce jeu est attendue. */
+  knows = (appId: number) => this.#known.has(appId) || !!this.error;
 
   stop() {
     this.#run++;
@@ -40,8 +43,10 @@ export class Coverage {
     const run = this.#run;
     const key = storageKey(filters);
     const saved = new Map(read(key).map((entry) => [entry[0], entry]));
-    const publish = () =>
-      (this.#found = new Set([...saved.values()].filter(([, found]) => found).map(([id]) => id)));
+    const publish = () => {
+      this.#found = new Set([...saved.values()].filter(([, found]) => found).map(([id]) => id));
+      this.#known = new Set(saved.keys());
+    };
     publish();
 
     const todo = appIds.filter((id) => !saved.has(id));
