@@ -59,7 +59,7 @@ export const en = {
     noMatch: "No games found",
     checkSearch: "Check your search.",
     checkBoth: "Check your search and filters.",
-    noneCovered: "None have images with these filters.",
+    noneCovered: "No game has images with these filters.",
     unchecked: "Couldn't check your games",
     pending: "Not applied yet",
     noGames: "No games on this account",
@@ -145,7 +145,7 @@ export const en = {
     noneBy: (author: string) => `No images by ${author}`,
     noneForGame: "No images for this game",
     noOther: "No other images",
-    onlyNsfw: "Nothing on SteamGridDB, NSFW aside.",
+    onlyNsfw: "Nothing on SteamGridDB, except maybe NSFW.",
     more: "Show more images",
   },
 
@@ -212,7 +212,7 @@ export const en = {
     keep: "Remember my images",
     keepHelp: "SkinGrid keeps a copy of your images and, when it opens, puts back the ones Steam lost.",
     blur: "Blur NSFW images",
-    blurHelp: "Only in SkinGrid, not in Steam. Based on SteamGridDB, or your choice when importing.",
+    blurHelp: "Only in SkinGrid, not in Steam. SteamGridDB says which ones, or you do when importing.",
     blurChecking: (count: number) => `Checking ${count === 1 ? "1 image" : `${count} images`} on SteamGridDB…`,
     blurred: (count: number) => (count ? (count === 1 ? "1 image blurred" : `${count} images blurred`) : "No NSFW images"),
     found: (count: number, games: number) =>

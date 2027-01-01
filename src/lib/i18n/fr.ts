@@ -54,7 +54,7 @@ export const fr: typeof en = {
     noMatch: "Aucun jeu trouvé",
     checkSearch: "Vérifiez la recherche.",
     checkBoth: "Vérifiez la recherche et les filtres.",
-    noneCovered: "Aucun n'a d'image avec ces filtres.",
+    noneCovered: "Aucun jeu n'a d'image avec ces filtres.",
     unchecked: "Impossible de vérifier vos jeux",
     pending: "Pas encore appliquée",
     noGames: "Aucun jeu sur ce compte",
@@ -140,7 +140,7 @@ export const fr: typeof en = {
     noneBy: (author) => `Aucune image de ${author}`,
     noneForGame: "Aucune image pour ce jeu",
     noOther: "Aucune autre image",
-    onlyNsfw: "Rien sur SteamGridDB, hors NSFW.",
+    onlyNsfw: "Rien sur SteamGridDB, sauf peut-être du NSFW.",
     more: "Afficher plus d'images",
   },
 
@@ -207,7 +207,7 @@ export const fr: typeof en = {
     keep: "Se souvenir de mes images",
     keepHelp: "SkinGrid garde une copie de vos images et remet à l'ouverture celles que Steam a perdues.",
     blur: "Flouter les images NSFW",
-    blurHelp: "Dans SkinGrid seulement, pas dans Steam. Selon SteamGridDB, ou votre choix à l'import.",
+    blurHelp: "Seulement dans SkinGrid, pas dans Steam. SteamGridDB indique lesquelles, ou vous à l'import.",
     blurChecking: (count) => `Vérification sur SteamGridDB : ${count > 1 ? `${count} images` : "1 image"}…`,
     blurred: (count) => (count ? (count > 1 ? `${count} images floutées` : "1 image floutée") : "Aucune image NSFW"),
     found: (count, games) =>
