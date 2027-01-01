@@ -1,0 +1,33 @@
+name: Feature request
+description: An idea to add to SkinGrid, or something to improve.
+labels: enhancement
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English or French.
+
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked through the [existing issues](https://github.com/Prototyx5/SkinGrid/issues?q=is%3Aissue) and the [planned features](https://github.com/Prototyx5/SkinGrid#planned), and this idea isn't there.
+          required: true
+        - label: The [latest version](https://github.com/Prototyx5/SkinGrid/releases/latest) doesn't do it yet.
+          required: true
+        - label: This request is about one idea only.
+          required: true
+
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Say what is missing or annoying today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Optional. You can add a drawing, or a screenshot of another app that does it well.

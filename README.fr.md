@@ -93,7 +93,7 @@ Le fichier n'est pas signé : Windows peut vous demander de confirmer. L'app a a
 
 ## Utilisation de l'IA
 
-SkinGrid est fait avec l'IA. Je décide de ce qui entre dans l'app et je l'essaie sous Windows. Si quelque chose ne marche pas, [dites-le-moi](https://github.com/Prototyx5/SkinGrid/issues).
+SkinGrid est fait avec l'IA. Je décide de ce qui entre dans l'app et je l'essaie sous Windows. Si quelque chose ne marche pas, [dites-le-moi](https://github.com/Prototyx5/SkinGrid/issues/new/choose).
 
 ## Développement
 

@@ -1,0 +1,88 @@
+name: Bug
+description: Something in SkinGrid doesn't work.
+labels: bug
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English or French.
+
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before you send
+      options:
+        - label: I looked through the [existing issues](https://github.com/Prototyx5/SkinGrid/issues?q=is%3Aissue), and this bug isn't there.
+          required: true
+        - label: It still happens with the [latest version](https://github.com/Prototyx5/SkinGrid/releases/latest).
+          required: true
+        - label: If an image is missing or wrong in Steam, I restarted Steam and it's still the case.
+          required: true
+        - label: My Steam and SteamGridDB keys don't appear in my text or my screenshots.
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong?
+      description: Say what you expected too. If the app shows an error, copy it here.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Open a game
+        2. Choose a cover
+        3. Click Apply
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: SkinGrid version
+      description: Written in the app, next to its name.
+      placeholder: 0.9.3
+    validations:
+      required: true
+
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows
+      options:
+        - Windows 11
+        - Windows 10
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      description: If it only happens with some games.
+
+  - type: dropdown
+    id: image
+    attributes:
+      label: Type of image
+      description: If the bug is about an image.
+      multiple: true
+      options:
+        - Cover
+        - Wide cover
+        - Banner
+        - Logo
+        - Icon
+
+  - type: upload
+    id: screenshots
+    attributes:
+      label: Screenshots or video
+      description: Check that your keys aren't visible. If there is an NSFW image, hide it or say so above.
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.gif,.webp,.mp4,.mov,.webm"
