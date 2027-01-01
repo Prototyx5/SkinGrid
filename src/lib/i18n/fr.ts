@@ -37,6 +37,8 @@ export const fr: typeof en = {
     onlyCovered: "Avec images SteamGridDB",
     toCheck: (count) => `Encore ${count} à vérifier…`,
     filters: "Filtres",
+    filterCount: (count) => `${count} filtres`,
+    removeFilters: (filters) => `Retirer ces filtres : ${filters}`,
     games: "Jeux",
     states: {
       games: { all: "Tous", custom: "Modifiés", original: "Non modifiés" },

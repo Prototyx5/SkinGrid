@@ -9,15 +9,37 @@
   let { filters }: { filters: GameFilters } = $props();
   const t = $derived(i18n.t.library);
 
-  /** Filtres actifs, visibles une fois le panneau fermé. */
-  const active = $derived([
+  /** Ce que disent les filtres sur les images modifiées. */
+  const byImage = $derived([
     ...(filters.whole ? [{ label: t.states.games[filters.games], remove: () => filters.clearWhole() }] : []),
     // « Non modifiés » dit déjà que chaque image est d'origine.
     ...(filters.games === "original" ? [] : SLOTS.filter((slot) => filters.slots[slot] !== "all")).map((slot) => ({
       label: `${i18n.t.slots[slot]} ${t.states[slot][filters.slots[slot]].toLowerCase()}`,
       remove: () => filters.setSlot(slot, "all"),
     })),
-    ...(filters.onlyCovered ? [{ label: t.onlyCovered, remove: () => (filters.onlyCovered = false) }] : []),
+  ]);
+  /** Étiquettes à côté du bouton. À partir de deux filtres, une seule les compte, pour tenir en général sur une ligne. */
+  const chips = $derived([
+    ...(byImage.length > 1
+      ? [
+          {
+            id: "images",
+            label: t.filterCount(byImage.length),
+            help: t.removeFilters(byImage.map(({ label }) => label).join(", ")),
+            remove: () => filters.setGames("all"),
+          },
+        ]
+      : byImage.map(({ label, remove }) => ({ id: "images", label, help: i18n.t.images.removeFilter(label), remove }))),
+    ...(filters.onlyCovered
+      ? [
+          {
+            id: "covered",
+            label: "SteamGridDB",
+            help: i18n.t.images.removeFilter(t.onlyCovered),
+            remove: () => (filters.onlyCovered = false),
+          },
+        ]
+      : []),
   ]);
 </script>
 
@@ -44,8 +66,8 @@
     <Switch bind:checked={filters.onlyCovered} label={t.onlyCovered} />
   </div>
 </Dropdown>
-{#each active as { label, remove } (label)}
-  <button class="chip" aria-label={i18n.t.images.removeFilter(label)} title={i18n.t.images.removeFilter(label)} onclick={remove}>
+{#each chips as { id, label, help, remove } (id)}
+  <button class="chip" aria-label={help} title={help} onclick={remove}>
     {label}<Icon name="close" />
   </button>
 {/each}

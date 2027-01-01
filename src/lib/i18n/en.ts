@@ -42,6 +42,8 @@ export const en = {
     onlyCovered: "With SteamGridDB images",
     toCheck: (count: string) => `${count} left to check…`,
     filters: "Filters",
+    filterCount: (count: number) => `${count} filters`,
+    removeFilters: (filters: string) => `Remove these filters: ${filters}`,
     games: "Games",
     states: {
       games: { all: "All", custom: "Customized", original: "Not customized" },
