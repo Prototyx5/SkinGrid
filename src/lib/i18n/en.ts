@@ -20,8 +20,8 @@ export const en = {
     portrait: "Vertical image in the library (“grid” on SteamGridDB)",
     landscape: "Wide image of recent games (“horizontal grid” on SteamGridDB)",
     hero: "Big image at the top of the game page (“hero” on SteamGridDB)",
-    logo: "Name of the game, over the banner (“logo” on SteamGridDB)",
-    icon: "Small image in the list of games (“icon” on SteamGridDB). Steam may replace it: SkinGrid then offers to put it back.",
+    logo: "Game name on the banner (“logo” on SteamGridDB)",
+    icon: "Small image in the list of games (“icon” on SteamGridDB). Steam sometimes puts its own back.",
   },
 
   header: {
@@ -127,7 +127,7 @@ export const en = {
     allAuthors: "Show all authors",
     authorCount: (count: number) => (count === 1 ? "1 image for this game" : `${count} images for this game`),
     authorSearch: "Looking for more of their images…",
-    authorFailed: "Some images couldn't be loaded",
+    authorFailed: "Some images didn't load",
     isAnimated: "Animated",
     enlarge: "Enlarge",
     enlargeImage: (number: number) => `Enlarge image ${number}`,
@@ -144,7 +144,7 @@ export const en = {
     frame: "Frame: arrow keys to move, + and − to resize",
     size: "Frame size",
     right: "Already the right shape",
-    free: "A logo keeps its shape",
+    free: "A logo can be any shape",
     wrong: "Wrong shape: Steam may cut or stretch it.",
     animated: "Animated images can't be cropped. Steam may cut or stretch it.",
     result: (width: number, height: number) => `${width} × ${height}`,
@@ -319,8 +319,8 @@ export const en = {
   lostIcons: {
     message: (count: number, games: string[]) =>
       `Steam put back ${count > 1 ? `${count} original icons` : "1 original icon"}${games.length ? `: ${games.join(", ")}` : ""}.`,
-    leave: "Leave",
-    putBack: (count: number): string => (count > 1 ? "Use my icons again" : "Use my icon again"),
+    leave: "Leave as is",
+    putBack: (count: number): string => (count > 1 ? "Put my icons back" : "Put my icon back"),
   },
 
   putBack: {
@@ -337,8 +337,8 @@ export const en = {
     available: (version: string) => `Version ${version} available`,
     ways: { ask: "Ask me", app: "SkinGrid", site: "GitHub" },
     wayHelp: {
-      ask: "You choose for each version.",
-      app: "SkinGrid downloads and replaces itself.",
+      ask: "You choose each time.",
+      app: "SkinGrid downloads and installs the new version.",
       site: "You replace SkinGrid.exe yourself.",
     },
     install: "Update",
@@ -354,9 +354,9 @@ export const en = {
     progress: (received: string, size: string) => `${received} of ${size}`,
     size: (value: string) => `${value} MB`,
     ready: (version: string) => `Version ${version} ready`,
-    nextLaunch: "If you don't restart, it will be installed at the next launch.",
+    nextLaunch: "Restart now, or it will install at the next launch.",
     images: (count: number, games: string[]) =>
-      `${count === 1 ? "1 chosen image isn't" : `${count} chosen images aren't`} in Steam yet${gameList(games)}. Restarting now would lose ${count === 1 ? "it" : "them"}.`,
+      `${count === 1 ? "1 chosen image isn't" : `${count} chosen images aren't`} in Steam yet${gameList(games)}. If you restart without applying ${count === 1 ? "it, you'll lose it" : "them, you'll lose them"}.`,
     applyFirst: "Apply and restart",
     restart: "Restart",
     restartAnyway: "Restart anyway",
@@ -388,7 +388,7 @@ export const en = {
       source: ["Family", "The games your Steam family shares."],
       slots: [
         "Image types",
-        "Cover: in the library. Wide cover: in recent games. Banner: at the top of the game page, with the logo over it. Icon: in the list of games.",
+        "Cover: library. Wide cover: recent games. Banner and logo: game page. Icon: list of games.",
       ],
       import: ["Import", "Takes an image from your PC, cropped if needed."],
       filters: ["Filters and size", "Styles, NSFW, animated images and sort order. Next to it, the image size."],
