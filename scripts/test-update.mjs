@@ -1,23 +1,55 @@
-// Met à jour la vraie app sous Windows, avec un faux serveur à la place de GitHub.
-// Usage : node scripts/test-update.mjs <ancienne version> <nouvelle version>
-// Les deux sont compilées en mode debug : seul ce mode accepte une autre adresse que GitHub.
+// Met à jour la vraie app, avec un faux serveur à la place de GitHub.
+//
+//   node scripts/test-update.mjs prepare        ajoute à dist/ de quoi jouer la personne
+//   node scripts/test-update.mjs <app> <app>    lance le test avec l'ancienne et la nouvelle version
+//
+// Les deux versions sont compilées en mode debug : lui seul accepte une autre adresse que GitHub.
+// La nouvelle porte le numéro 9.9.9. Voir .github/workflows/update-test.yml.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
-const [oldExe, newExe] = process.argv.slice(2);
-const PORT = 9333;
+const INSTALL = "9.9.9";
+const LATER = "9.9.8";
+/** Aucune nouvelle version. */
+const NOTHING = "0.0.1";
+
+/** Dans la page de l'app. Le numéro annoncé par le faux serveur dit quoi faire. */
+async function play(INSTALL) {
+  const { invoke, transformCallback } = window.__TAURI_INTERNALS__;
+  const update = await invoke("check_update");
+  if (!update) return;
+  const ready = await invoke("download_update", { progress: `__CHANNEL__:${transformCallback(() => {})}` });
+  if (ready) await invoke(update.version === INSTALL ? "install_update" : "quit");
+}
+
+const [oldApp, newApp] = process.argv.slice(2);
+if (oldApp === "prepare") {
+  writeFileSync("dist/assets/update-test.js", `setTimeout(() => (${play})("${INSTALL}"), 1500);`);
+  const page = readFileSync("dist/index.html", "utf8");
+  writeFileSync("dist/index.html", page.replace("</body>", '<script src="/assets/update-test.js"></script></body>'));
+  process.exit();
+}
+
+const windows = process.platform === "win32";
 const NAME = "SkinGrid.exe";
 /** Programme qui se ferme aussitôt : une nouvelle version qui ne s'ouvre pas. */
-const BROKEN = join(process.env.SystemRoot, "System32", "whoami.exe");
+const BROKEN = windows ? join(process.env.SystemRoot, "System32", "whoami.exe") : "/bin/true";
 
 let served;
+let announced;
+/** L'app cherche une nouvelle version dès que son interface est affichée. */
+let searches = 0;
 const server = createServer((request, response) => {
-  if (request.url === "/file") return response.end(served);
+  if (request.url === "/file") {
+    announced = NOTHING;
+    return response.end(served);
+  }
+  searches++;
   const asset = {
     name: NAME,
     state: "uploaded",
@@ -25,108 +57,87 @@ const server = createServer((request, response) => {
     browser_download_url: `${address}/file`,
     digest: `sha256:${createHash("sha256").update(served).digest("hex")}`,
   };
-  response.end(JSON.stringify({ tag_name: "v9.9.9", assets: [asset] }));
+  response.end(JSON.stringify({ tag_name: `v${announced}`, assets: [asset] }));
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const address = `http://127.0.0.1:${server.address().port}`;
 
-const start = (exe) =>
-  spawn(exe, {
-    stdio: "ignore",
-    env: {
-      ...process.env,
-      STEAM_GRID_UPDATE_URL: `${address}/latest`,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
-    },
-  });
-
-/** Exécute du code dans la page de l'app. Renvoie `undefined` si elle n'est pas ouverte. */
-async function inPage(code) {
-  const pages = await fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json()).catch(() => []);
-  const page = pages.find(({ type, url }) => type === "page" && url.includes("tauri.localhost"));
-  if (!page) return undefined;
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
-  try {
-    return await new Promise((done) => {
-      const stop = setTimeout(done, 60_000);
-      const finish = (value) => (clearTimeout(stop), done(value));
-      socket.onclose = socket.onerror = () => finish(undefined);
-      socket.onmessage = ({ data }) => finish(JSON.parse(data).result?.result?.value);
-      socket.onopen = () =>
-        socket.send(
-          JSON.stringify({
-            id: 1,
-            method: "Runtime.evaluate",
-            params: { expression: `(async () => { const { invoke, transformCallback } = window.__TAURI_INTERNALS__; ${code} })()`, awaitPromise: true, returnByValue: true },
-          }),
-        );
-    });
-  } finally {
-    socket.close();
-  }
-}
+const start = (app) =>
+  spawn(app, {
+    stdio: ["ignore", "ignore", "inherit"],
+    env: { ...process.env, STEAM_GRID_UPDATE_URL: `${address}/latest` },
+  })
+    .on("error", (error) => console.log(`Could not start: ${error.message}`))
+    .on("exit", (code) => console.log(`  (first process closed with code ${code})`));
 
 async function until(what, check) {
-  for (let i = 0; i < 90; i++) {
-    if (await check()) return;
-    await pause(500);
+  for (let i = 0; i < 240; i++) {
+    if (check()) return console.log(`  ${what}`);
+    await pause(250);
   }
   throw new Error(`Never happened: ${what}`);
 }
 
-const isOpen = (version) => () => inPage(`return invoke("plugin:app|version")`).then((found) => found === version);
-const download = `return invoke("download_update", { progress: "__CHANNEL__:" + transformCallback(() => {}) }).catch(JSON.stringify);`;
-
-async function scenario(name, update, run) {
-  const folder = mkdtempSync(join(tmpdir(), "SkinGrid é "));
-  const exe = join(folder, NAME);
-  copyFileSync(oldExe, exe);
-  served = readFileSync(update);
-  /** L'app attendue est en place, et rien d'autre ne traîne dans le dossier. */
-  const settled = (expected) => () =>
-    readdirSync(folder).join() === NAME && readFileSync(exe).equals(readFileSync(expected));
+function stop(folder) {
+  const [command, ...args] = windows ? ["taskkill", "/F", "/T", "/IM", NAME] : ["pkill", "-f", `${folder}/${NAME}`];
   try {
-    start(exe);
-    await until("the app opens", isOpen(oldVersion));
-    const downloaded = await inPage(download);
-    if (downloaded !== true) throw new Error(`Download: ${downloaded}`);
-    await run(exe, settled);
-    console.log(`ok: ${name}`);
-  } catch (error) {
-    console.log(`Folder: ${readdirSync(folder)}`);
-    throw new Error(name, { cause: error });
-  } finally {
+    execFileSync(command, args, { stdio: "ignore" });
+  } catch {
+    // Déjà fermée.
+  }
+}
+
+async function scenario(name, version, update, run) {
+  console.log(name);
+  const folder = mkdtempSync(join(tmpdir(), "SkinGrid é "));
+  const app = join(folder, NAME);
+  copyFileSync(oldApp, app);
+  served = readFileSync(update);
+  announced = version;
+  searches = 0;
+  /** L'app attendue est en place, et rien d'autre ne traîne dans le dossier. */
+  const only = (expected) => () => {
     try {
-      execFileSync("taskkill", ["/F", "/T", "/IM", NAME], { stdio: "ignore" });
+      return readdirSync(folder).join() === NAME && readFileSync(app).equals(readFileSync(expected));
     } catch {
-      // Déjà fermée.
+      // Lu pendant que le fichier change de nom.
+      return false;
     }
+  };
+  try {
+    start(app);
+    await until("the app opens", () => searches > 0);
+    await until("it downloads the new version", () => announced === NOTHING);
+    await run(app, only);
+  } catch (error) {
+    console.log(`Folder: ${readdirSync(folder)}. Searches: ${searches}.`);
+    if (windows) console.log(execFileSync("tasklist").toString().match(/^(SkinGrid|msedgewebview2|whoami).*$/gim)?.join("\n"));
+    throw error;
+  } finally {
+    stop(folder);
     await pause(1500);
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
   }
 }
 
-const oldVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
-const install = `invoke("install_update"); return true;`;
-
-await scenario("replaces itself and opens the new version", newExe, async (exe, settled) => {
-  await inPage(install);
-  await until("the new version opens", isOpen("9.9.9"));
-  await until("only the new version is left", settled(newExe));
+// La nouvelle version efface l'ancienne une fois son interface affichée : sa disparition
+// prouve qu'elle s'est ouverte.
+await scenario("Normal update", INSTALL, newApp, async (app, only) => {
+  await until("the new version is open, alone in the folder", only(newApp));
 });
 
-await scenario("puts the old version back when the new one does not open", BROKEN, async (exe, settled) => {
-  await inPage(install);
-  await until("the old version is back", settled(oldExe));
-  await until("the old version opens again", isOpen(oldVersion));
+await scenario("New version that does not open", INSTALL, BROKEN, async (app, only) => {
+  await until("the old version is back, alone in the folder", only(oldApp));
+  const before = searches;
+  await until("it is open again", () => searches > before);
 });
 
-await scenario("installs at the next launch", newExe, async (exe, settled) => {
-  await inPage(`invoke("quit"); return true;`);
-  await until("the app closes", async () => (await inPage("return 1")) === undefined);
-  await pause(1500);
-  start(exe);
-  await until("the new version opens", isOpen("9.9.9"));
-  await until("only the new version is left", settled(newExe));
+await scenario("Installed at the next launch", LATER, newApp, async (app, only) => {
+  await until("the new version waits", () => readdirSync(dirname(app)).includes(`${NAME}.ready`));
+  await pause(3000);
+  start(app);
+  await until("the new version is open, alone in the folder", only(newApp));
 });
 server.close();
+console.log("All good.");
+process.exit();
