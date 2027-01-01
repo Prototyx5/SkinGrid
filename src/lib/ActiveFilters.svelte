@@ -37,17 +37,17 @@
   <div class="active">
     {#if author}
       <!-- Le nom cliqué vient de disparaître : le clavier reprend d'ici. -->
-      <button class="author" title={t.allAuthors} aria-label="{t.author(author.name ?? "")}. {t.allAuthors}" onclick={onallauthors} {@attach (chip) => chip.focus()}>
+      <button class="chip author" title={t.allAuthors} aria-label="{t.author(author.name ?? "")}. {t.allAuthors}" onclick={onallauthors} {@attach (chip) => chip.focus()}>
         <Avatar src={author.avatar} /><span>{t.author(author.name ?? "")}</span><Icon name="close" />
       </button>
       <p role="status">
         {#if onretry}{t.authorFailed}{:else if searching}<Icon name="spinner" />{t.authorSearch}{:else}{t.authorCount(count)}{/if}
       </p>
-      {#if onretry}<button onclick={onretry}><Icon name="refresh" />{i18n.t.retry}</button>{/if}
+      {#if onretry}<button class="chip" onclick={onretry}><Icon name="refresh" />{i18n.t.retry}</button>{/if}
     {/if}
     {#each active as { label, idle, remove } (label)}
       <button
-        class={{ idle }}
+        class={["chip", { idle }]}
         aria-label={t.removeFilter(label)}
         title={idle ? `${t.removeFilter(label)} (${slot === "icon" ? t.logosOnly : t.coversOnly})` : t.removeFilter(label)}
         onclick={remove}
@@ -65,21 +65,6 @@
     align-items: center;
     gap: 6px 8px;
     padding: 6px 32px 4px 8px;
-  }
-  button {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    height: 36px;
-    padding: 0 12px 0 14px;
-    border-radius: 18px;
-    background: #2b3a5c;
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  button:hover {
-    background: #3a4d78;
   }
   /* Ce style n'existe pas pour ce type d'image : il ne cache rien dans cet onglet. */
   .idle {
@@ -103,8 +88,5 @@
     margin: 0 8px 0 4px;
     color: var(--muted);
     font-size: 14px;
-  }
-  button > :global(svg) {
-    --size: 16px;
   }
 </style>

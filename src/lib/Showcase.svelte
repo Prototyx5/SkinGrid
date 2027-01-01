@@ -28,14 +28,15 @@
   import Media from "./Media.svelte";
   import RestartSteam from "./RestartSteam.svelte";
   import RemoveMenu from "./RemoveMenu.svelte";
-  import { readChoice, readFlag, readNumber, writeChoice, writeFlag, writeNumber } from "./preferences";
+  import GameFilterBar from "./GameFilterBar.svelte";
+  import { GameFilters } from "./game-filters.svelte";
+  import { readFlag, readNumber, writeFlag, writeNumber } from "./preferences";
   import { normalize } from "./search";
   import Settings from "./Settings.svelte";
   import { heroSources } from "./steam-images";
   import Splitter from "./Splitter.svelte";
   import { steam } from "./steam.svelte";
   import SteamImage from "./SteamImage.svelte";
-  import Switch from "./Switch.svelte";
   import Tour from "./Tour.svelte";
   import { unsaved } from "./unsaved.svelte";
   import UpdateNotice from "./UpdateNotice.svelte";
@@ -54,9 +55,6 @@
     failed?: boolean;
   }
   let { games, loading, error, onrefresh, onsaved }: Props = $props();
-
-  /** Jeux à afficher selon leurs images personnalisées : tous, sans aucune, ou sans une en particulier. */
-  const CHANGES = ["all", "none", ...SLOTS] as const;
 
   const t = $derived(i18n.t);
 
@@ -100,8 +98,7 @@
     nsfw_only: readFlag("nsfw_only", false),
     animated: readFlag("animated", true),
   });
-  let onlyCovered = $state(readFlag("only_covered", false));
-  let changes = $state(readChoice("changes", CHANGES));
+  const gameFilters = new GameFilters();
 
   let settings = $state(false);
   /** Au premier lancement, la visite est seulement proposée. */
@@ -120,10 +117,9 @@
   const indexed = $derived(listed.map((game) => ({ game, key: normalize(game.name) })));
   /** Dit si les filtres de la liste gardent ce jeu. `undefined` tant qu'on ne le sait pas encore. */
   function kept({ app_id }: Game) {
-    if (onlyCovered && !coverage.has(app_id)) return coverage.knows(app_id) ? false : undefined;
-    if (changes === "all") return true;
-    if (!customs.loaded) return undefined;
-    return changes === "none" ? !customs.changed(app_id) : !customs.has(app_id, changes);
+    if (gameFilters.onlyCovered && !coverage.has(app_id)) return coverage.knows(app_id) ? false : undefined;
+    if (!gameFilters.byImage) return true;
+    return customs.loaded ? gameFilters.matches((slot) => customs.has(app_id, slot)) : undefined;
   }
   const visible = $derived.by(() => {
     const words = normalize(query).split(" ");
@@ -270,11 +266,10 @@
     await customs.remove(selected.app_id, selected.name, slots);
   }
 
-  const filtering = $derived(onlyCovered || changes !== "all" || query.trim() !== "");
+  const filtering = $derived(gameFilters.active || query.trim() !== "");
   function clearFilters() {
     query = "";
-    onlyCovered = false;
-    changes = "all";
+    gameFilters.clear();
   }
 
   let searchField: HTMLInputElement;
@@ -294,13 +289,12 @@
   $effect(() => {
     writeFlag("nsfw_only", filters.nsfw_only);
     writeFlag("animated", filters.animated);
-    writeFlag("only_covered", onlyCovered);
-    writeChoice("changes", changes);
+    gameFilters.save();
   });
 
   // Le jeu affiché reste le même quand un filtre change, sauf si ce filtre le cache.
   $effect.pre(() => {
-    void [changes, onlyCovered, onlyCovered && [filters.nsfw_only, filters.animated]];
+    void [gameFilters.games, gameFilters.slots, gameFilters.onlyCovered && [filters.nsfw_only, filters.animated]];
     untrack(() => {
       if (!shown) return;
       picked = { ...picked, [source]: shown };
@@ -310,7 +304,7 @@
 
   $effect(() => {
     // Dépend du filtre, des jeux listés et des filtres d'images.
-    if (onlyCovered) {
+    if (gameFilters.onlyCovered) {
       const ids = listed.map((game) => game.app_id);
       const wanted = $state.snapshot(filters);
       untrack(() => coverage.check(ids, wanted));
@@ -423,7 +417,7 @@
   {:else}
   <Library
     title={source === "mine" ? t.header.mine : t.header.family}
-    filtered={onlyCovered || changes !== "all"}
+    filtered={gameFilters.active}
     games={visible}
     {selected}
     {wide}
@@ -434,13 +428,8 @@
     onresize={resize}
   >
     {#snippet controls()}
-      <select bind:value={changes} aria-label={t.library.changes}>
-        <option value="all">{t.library.all}</option>
-        <option value="none">{t.library.unchanged}</option>
-        {#each SLOTS as slot (slot)}<option value={slot}>{t.library.without[slot]}</option>{/each}
-      </select>
-      <Switch bind:checked={onlyCovered} label={t.library.onlyCovered} />
-      {#if changes !== "all" && customs.error}<span role="alert">{customs.error}</span>{/if}
+      <GameFilterBar filters={gameFilters} />
+      {#if gameFilters.byImage && customs.error}<span role="alert">{customs.error}</span>{/if}
       {#if coverage.error}
         <span role="alert">{coverage.error}</span>
         <button class="pill" onclick={checkCoverage}><Icon name="refresh" />{t.retry}</button>
@@ -822,12 +811,6 @@
   .done {
     border-color: var(--done);
     color: var(--done);
-  }
-  /* Le menu et l'interrupteur partagent une ligne. L'interrupteur passe dessous si la liste devient trop étroite. */
-  select {
-    flex: 1 1 200px;
-    min-width: 0;
-    max-width: 320px;
   }
   /* Posé sur le bas de la liste : les jeux ne descendent pas pendant la recherche. */
   .to-check {

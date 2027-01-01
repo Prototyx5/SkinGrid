@@ -7,8 +7,10 @@
     trigger: Snippet;
     /** Contenu du panneau. `close` le referme et rend le focus au bouton. */
     children: Snippet<[close: () => void]>;
+    /** Côté du bouton sur lequel le panneau s'aligne. */
+    side?: "left" | "right";
   }
-  let { trigger, children, ...rest }: Props = $props();
+  let { trigger, children, side = "right", ...rest }: Props = $props();
 
   const id = $props.id();
   let open = $state(false);
@@ -35,7 +37,7 @@
   <button {...rest} bind:this={button} aria-expanded={open} aria-controls={id} onclick={() => (open = !open)}>
     {@render trigger()}
   </button>
-  {#if open}<div class="panel" {id}>{@render children(close)}</div>{/if}
+  {#if open}<div class={["panel", side]} {id}>{@render children(close)}</div>{/if}
 </div>
 
 <style>
@@ -46,11 +48,16 @@
   .panel {
     position: absolute;
     top: calc(100% + 8px);
-    right: 0;
     z-index: 3;
     border: 1px solid #3a404c;
     border-radius: 14px;
     background: var(--panel);
     box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+  }
+  .left {
+    left: 0;
+  }
+  .right {
+    right: 0;
   }
 </style>

@@ -123,6 +123,8 @@
 <style>
   .wide {
     grid-area: library;
+    /* Le panneau des filtres peut dépasser d'une liste étroite : il passe devant le jeu ouvert. */
+    z-index: 3;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -236,9 +238,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 0 16px;
-    padding: 0 32px 12px 0;
+    gap: 8px;
+    padding: 0 32px 6px 0;
     font-size: 13px;
   }
   .thumb,

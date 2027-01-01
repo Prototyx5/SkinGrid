@@ -56,6 +56,15 @@ select {
   font: inherit; font-size: 14px; font-weight: 600;
   text-overflow: ellipsis; cursor: pointer;
 }
+/* Filtre actif, qu'un clic retire. */
+.chip {
+  display: flex; align-items: center; gap: 8px;
+  height: 36px; padding: 0 12px 0 14px;
+  border-radius: 18px; background: #2b3a5c;
+  font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.chip:hover { background: #3a4d78; }
+button.chip > svg { --size: 16px; }
 .help {
   position: relative; display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px;
   border: 1px solid rgb(255 255 255 / 0.45); border-radius: 50%; background: rgb(10 12 16 / 0.55);
