@@ -2,6 +2,8 @@ import { gameList, type en } from "./en";
 
 export const fr: typeof en = {
   retry: "Réessayer",
+  showAll: "Tout afficher",
+  checkFilters: "Vérifiez les filtres.",
   close: "Fermer",
   cancel: "Annuler",
   settings: "Réglages",
@@ -50,7 +52,10 @@ export const fr: typeof en = {
     },
     searching: "Recherche des jeux avec images…",
     noMatch: "Aucun jeu trouvé",
-    clearFilters: "Tout afficher",
+    checkSearch: "Vérifiez la recherche.",
+    checkBoth: "Vérifiez la recherche et les filtres.",
+    noneCovered: "Aucun n'a d'image avec ces filtres.",
+    unchecked: "Impossible de vérifier vos jeux",
     pending: "Pas encore appliquée",
     noGames: "Aucun jeu sur ce compte",
     noFamilyGames: "Aucun autre jeu dans la famille",
@@ -131,7 +136,11 @@ export const fr: typeof en = {
     enlarge: "Agrandir",
     enlargeImage: (number) => `Agrandir l'image ${number}`,
     loading: "Chargement des images…",
-    empty: "Rien sur SteamGridDB avec ces filtres",
+    noMatch: "Aucune image trouvée",
+    noneBy: (author) => `Aucune image de ${author}`,
+    noneForGame: "Aucune image pour ce jeu",
+    noOther: "Aucune autre image",
+    onlyNsfw: "Rien sur SteamGridDB, hors NSFW.",
     more: "Afficher plus d'images",
   },
 

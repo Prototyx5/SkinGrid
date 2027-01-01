@@ -19,6 +19,7 @@
   import Cover from "./Cover.svelte";
   import { Coverage } from "./coverage.svelte";
   import { Customs } from "./customs.svelte";
+  import EmptyState from "./EmptyState.svelte";
   import { Family } from "./family.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Gallery from "./Gallery.svelte";
@@ -123,10 +124,12 @@
     if (!gameFilters.byImage) return true;
     return customs.loaded ? gameFilters.matches((slot) => customs.has(app_id, slot)) : undefined;
   }
-  const visible = $derived.by(() => {
+  /** Jeux dont le nom correspond à la recherche, avant les filtres. */
+  const named = $derived.by(() => {
     const words = normalize(query).split(" ");
-    return indexed.filter(({ game, key }) => words.every((word) => key.includes(word)) && kept(game)).map(({ game }) => game);
+    return indexed.filter(({ key }) => words.every((word) => key.includes(word))).map(({ game }) => game);
   });
+  const visible = $derived(named.filter(kept));
   /** Premier jeu de la liste, sans la recherche : il ne change pas à chaque lettre tapée. */
   const first = $derived.by(() => {
     const game = listed.find((game) => kept(game) !== false);
@@ -272,13 +275,20 @@
     await customs.remove(selected.app_id, selected.name, slots);
   }
 
-  const filtering = $derived(gameFilters.active || query.trim() !== "");
+  const searching = $derived(query.trim() !== "");
+  /** « Avec images SteamGridDB » cacherait tous les jeux, même sans aucun autre filtre. */
+  const noneCovered = $derived(gameFilters.onlyCovered && !listed.some((game) => coverage.has(game.app_id)));
+  /** SteamGridDB n'a pas répondu : des jeux qui ont peut-être des images manquent à la liste. */
+  const unchecked = $derived(
+    !!coverage.error &&
+      named.some(({ app_id }) => !gameFilters.byImage || gameFilters.matches((slot) => customs.has(app_id, slot))),
+  );
   /**
-   * « Avec images SteamGridDB » reste mis tant qu'un autre filtre peut expliquer la liste vide : le retirer
-   * montrerait aussi les jeux sans image à proposer, comme ceux qui n'ont que du NSFW.
+   * « Avec images SteamGridDB » reste mis s'il laisse des jeux à montrer : le retirer montrerait aussi
+   * ceux sans image à proposer, comme ceux qui n'ont que du NSFW.
    */
   function clearFilters() {
-    if (!gameFilters.byImage && !query.trim()) gameFilters.onlyCovered = false;
+    if (noneCovered) gameFilters.onlyCovered = false;
     query = "";
     gameFilters.setGames("all");
   }
@@ -441,7 +451,8 @@
     {#snippet controls()}
       <GameFilterBar filters={gameFilters} />
       {#if gameFilters.byImage && customs.error}<span role="alert">{customs.error}</span>{/if}
-      {#if coverage.error}
+      <!-- Quand la liste est vide à cause de cela, c'est elle qui le dit. -->
+      {#if coverage.error && (visible.length || !unchecked)}
         <span role="alert">{coverage.error}</span>
         <button class="pill" onclick={checkCoverage}><Icon name="refresh" />{t.retry}</button>
       {:else if coverage.remaining}
@@ -449,18 +460,31 @@
       {/if}
     {/snippet}
     {#snippet empty()}
-      {#if family.error}<p role="alert">{family.error}</p>{/if}
-      <p>
-        {listed.length
-          ? coverage.remaining || !customs.loaded
-            ? t.library.searching
-            : t.library.noMatch
-          : source === "mine"
-            ? t.library.noGames
-            : t.library.noFamilyGames}
-      </p>
-      {#if listed.length && filtering && !coverage.remaining && customs.loaded}
-        <button class="pill" onclick={clearFilters}><Icon name="close" />{t.library.clearFilters}</button>
+      {#if !listed.length}
+        <EmptyState
+          title={source === "mine" ? t.library.noGames : t.library.noFamilyGames}
+          hint={family.error}
+          failed
+        />
+      {:else if coverage.remaining || !customs.loaded}
+        <p class="searching" role="status"><Icon name="spinner" />{t.library.searching}</p>
+      {:else if unchecked}
+        <EmptyState title={t.library.unchecked} hint={coverage.error} failed>
+          <button class="pill" onclick={checkCoverage}><Icon name="refresh" />{t.retry}</button>
+        </EmptyState>
+      {:else}
+        <EmptyState
+          title={t.library.noMatch}
+          hint={searching
+            ? gameFilters.active
+              ? t.library.checkBoth
+              : t.library.checkSearch
+            : noneCovered
+              ? t.library.noneCovered
+              : t.checkFilters}
+        >
+          <button class="pill" onclick={clearFilters}><Icon name="close" />{t.showAll}</button>
+        </EmptyState>
       {/if}
     {/snippet}
   </Library>
@@ -835,6 +859,12 @@
   .done {
     border-color: var(--done);
     color: var(--done);
+  }
+  .searching {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: auto;
   }
   /* Posé sur le bas de la liste : les jeux ne descendent pas pendant la recherche. */
   .to-check {

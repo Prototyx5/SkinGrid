@@ -7,6 +7,8 @@ export const gameList = (games: string[]) =>
 /** Textes de référence : le français doit fournir exactement les mêmes clés. */
 export const en = {
   retry: "Try again",
+  showAll: "Show all",
+  checkFilters: "Check your filters.",
   close: "Close",
   cancel: "Cancel",
   settings: "Settings",
@@ -55,7 +57,10 @@ export const en = {
     },
     searching: "Looking for games with images…",
     noMatch: "No games found",
-    clearFilters: "Show all",
+    checkSearch: "Check your search.",
+    checkBoth: "Check your search and filters.",
+    noneCovered: "None have images with these filters.",
+    unchecked: "Couldn't check your games",
     pending: "Not applied yet",
     noGames: "No games on this account",
     noFamilyGames: "No other games in the family",
@@ -136,7 +141,11 @@ export const en = {
     enlarge: "Enlarge",
     enlargeImage: (number: number) => `Enlarge image ${number}`,
     loading: "Loading images…",
-    empty: "Nothing on SteamGridDB with these filters",
+    noMatch: "No images found",
+    noneBy: (author: string) => `No images by ${author}`,
+    noneForGame: "No images for this game",
+    noOther: "No other images",
+    onlyNsfw: "Nothing on SteamGridDB, NSFW aside.",
     more: "Show more images",
   },
 

@@ -79,7 +79,7 @@
       </div>
     </div>
     <div class="controls">{@render controls()}</div>
-    <div class="covers" bind:this={shelf} {@attach showSelected} {@attach dragScroll("y")}>
+    <div class={["covers", { none: !games.length }]} bind:this={shelf} {@attach showSelected} {@attach dragScroll("y")}>
       {#each games as game (game.app_id)}
         <button
           class="game"
@@ -278,8 +278,17 @@
   .grow:hover {
     background: #414a5b;
   }
+  /* Le message se centre dans toute la place des jeux, alignée sur le titre et les boutons. */
+  .none {
+    display: flex;
+    padding-right: 32px;
+  }
   .empty {
-    padding: 12px;
-    grid-column: 1 / -1;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+  }
+  .thumbs .empty {
+    height: 111px;
   }
 </style>

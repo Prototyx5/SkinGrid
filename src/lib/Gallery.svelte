@@ -17,6 +17,7 @@
   import Avatar from "./Avatar.svelte";
   import type { Source } from "./crop";
   import { dragScroll } from "./drag";
+  import EmptyState from "./EmptyState.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
   import ImageFilters from "./ImageFilters.svelte";
@@ -151,6 +152,16 @@
     results.scrollTop = 0;
   });
 
+  /** Image déjà dans Steam ou venue de l'ordinateur, montrée avant celles de SteamGridDB. */
+  const apart = $derived(!!imported || (!!inSteam && listed === undefined));
+  const filtering = $derived(!!author || filters.nsfw_only || !filters.animated || styles.length > 0);
+  /** Retire tout ce qui cache des images. Le NSFW n'est jamais montré sans que la personne l'ait demandé. */
+  function showAll() {
+    filters = { nsfw_only: false, animated: true };
+    styles = [];
+    if (author) showAuthor(undefined);
+  }
+
   /** Onglets qui peuvent avoir des images de l'auteur. */
   const searched = $derived(slots.filter(({ id }) => !isMissing(id)));
   const failed = $derived(searched.filter(({ list }) => list.error));
@@ -223,7 +234,7 @@
 {#if importError}<p class="import" role="alert">{importError}</p>{/if}
 
 <section
-  class={["results", slot.id]}
+  class={["results", slot.id, { none: list.empty && !apart, alone: list.empty && apart }]}
   bind:this={results}
   {@attach dragScroll("y")}
   style:--tile={large ? slot.large : slot.small}
@@ -318,7 +329,19 @@
     {:else if list.loading}
       <p role="status" class={{ "hidden-text": !list.images.length }}>{t.loading}</p>
     {:else if list.empty}
-      <p role="status">{t.empty}</p>
+      <EmptyState
+        title={apart ? t.noOther : author?.name ? t.noneBy(author.name) : filtering ? t.noMatch : t.noneForGame}
+        hint={filtering ? i18n.t.checkFilters : t.onlyNsfw}
+        mascot={!apart}
+      >
+        {#if filtering}
+          <button class="pill" onclick={showAll}><Icon name="close" />{i18n.t.showAll}</button>
+        {:else if !apart}
+          <button class="pill" disabled={importing} aria-busy={importing} onclick={pickImage}>
+            <Icon name={importing ? "spinner" : "import"} />{i18n.t.import.title}
+          </button>
+        {/if}
+      </EmptyState>
     {:else if list.hasMore}
       <button class="pill" onclick={() => list.more()}><Icon name="add" />{t.more}</button>
     {/if}
@@ -664,5 +687,29 @@
     display: grid;
     justify-items: start;
     gap: 12px;
+  }
+  /* Aucune image : le message se centre dans toute la zone, alignée sur la barre du dessus. */
+  .results.none,
+  .results.alone {
+    display: flex;
+    padding-right: 32px;
+  }
+  .results.none {
+    align-items: stretch;
+  }
+  /* Il reste l'image déjà dans Steam ou importée : le message se centre à côté d'elle. */
+  .results.alone {
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+  }
+  .alone > .tile {
+    flex: 0 1 var(--tile);
+  }
+  .none .message,
+  .alone .message {
+    flex: 1 1 220px;
+    min-width: 0;
+    display: flex;
   }
 </style>
