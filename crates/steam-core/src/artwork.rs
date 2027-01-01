@@ -10,6 +10,8 @@ use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
+    cmp::Reverse,
     collections::{BTreeMap, HashMap},
     fs, io,
     path::{Path, PathBuf},
@@ -80,6 +82,22 @@ impl Artwork {
             Format::Webp => "image/webp",
             Format::Ico => "image/x-icon",
         }
+    }
+
+    /// Contenu que Steam sait afficher. Il ne lit pas le format ICO, même sous un autre nom :
+    /// la plus grande image d'un tel fichier devient un PNG.
+    pub(crate) fn for_steam(&self) -> Result<Cow<'_, [u8]>> {
+        if self.format != Format::Ico {
+            return Ok(Cow::Borrowed(&self.bytes));
+        }
+        let file = ico::IconDir::read(io::Cursor::new(&self.bytes)).map_err(|_| Error::UnknownImage)?;
+        let mut entries: Vec<_> = file.entries().iter().collect();
+        entries.sort_by_key(|entry| Reverse((entry.width() * entry.height(), entry.bits_per_pixel())));
+        // Une image abîmée n'empêche pas d'utiliser la suivante.
+        let image = entries.iter().find_map(|entry| entry.decode().ok()).ok_or(Error::UnknownImage)?;
+        let mut png = Vec::new();
+        image.write_png(&mut png).map_err(|_| Error::UnknownImage)?;
+        Ok(Cow::Owned(png))
     }
 
     /// Vrai si l'image bouge : la rogner la figerait.
@@ -1038,20 +1056,18 @@ mod tests {
         let library = folder.library();
         let shown = || fs::read(folder.icon(ICON)).unwrap();
 
-        let ico = Artwork::from_bytes(vec![0, 0, 1, 0, 1]).unwrap();
         library.apply(620, Slot::Icon, &png(1), Some(5)).unwrap();
-        library.apply(620, Slot::Icon, &ico, Some(6)).unwrap();
-        assert_eq!(shown(), ico.bytes);
+        library.apply(620, Slot::Icon, &png(2), Some(6)).unwrap();
+        assert_eq!(shown(), png(2).bytes);
         let images = library.custom_images();
         assert_eq!((images.len(), images[0].slot, images[0].image), (1, Slot::Icon, Some(6)));
-        assert_eq!(library.read(620, Slot::Icon).unwrap().1, "image/x-icon");
-        assert!(matches!(library.apply(620, Slot::Hero, &ico, None), Err(Error::UnknownImage)));
+        assert_eq!(library.read(620, Slot::Icon).unwrap().1, "image/png");
 
         library.remove_images(&[(620, Slot::Icon)]).unwrap();
         assert_eq!(shown(), b"officielle");
         assert!(library.custom_images().is_empty() && library.lost_icons().is_empty());
         library.undo_removal().unwrap();
-        assert_eq!(shown(), ico.bytes);
+        assert_eq!(shown(), png(2).bytes);
 
         assert_eq!(library.reset().unwrap(), Removal { removed: 1, failed: 0 });
         purge_removed(&folder.0.join("data")).unwrap();
@@ -1062,6 +1078,35 @@ mod tests {
         assert!(library.restore(620, Slot::Icon).unwrap());
         assert_eq!(shown(), b"officielle");
         assert_eq!(names(folder.icon(ICON).parent().unwrap()).len(), 1);
+    }
+
+    #[test]
+    fn steam_receives_a_png_instead_of_an_ico() {
+        let folder = Folder::new();
+        let library = folder.library();
+        let mut file = ico::IconDir::new(ico::ResourceType::Icon);
+        for (size, bmp) in [(16, true), (48, true), (32, false)] {
+            let image = ico::IconImage::from_rgba_data(size, size, vec![200; (size * size * 4) as usize]);
+            let entry = if bmp { ico::IconDirEntry::encode_as_bmp(&image) } else { ico::IconDirEntry::encode_as_png(&image) };
+            file.add_entry(entry.unwrap());
+        }
+        let mut bytes = Vec::new();
+        file.write(&mut bytes).unwrap();
+        let artwork = Artwork::from_bytes(bytes).unwrap();
+
+        library.apply(620, Slot::Icon, &artwork, Some(7)).unwrap();
+        let shown = fs::read(folder.icon(ICON)).unwrap();
+        let image = ico::IconImage::read_png(io::Cursor::new(shown)).unwrap();
+        assert_eq!((image.width(), image.rgba_data()[0]), (48, 200));
+        assert_eq!(library.custom_images()[0].image, Some(7));
+
+        assert!(matches!(library.apply(620, Slot::Hero, &artwork, None), Err(Error::UnknownImage)));
+        let broken = Artwork::from_bytes(vec![0, 0, 1, 0, 1]).unwrap();
+        assert!(matches!(library.apply(620, Slot::Icon, &broken, None), Err(Error::UnknownImage)));
+        assert_eq!(library.custom_images()[0].image, Some(7));
+        // Le fichier téléchargé, lui, reste tel quel.
+        let saved = artwork.save_to(&folder.0, "Jeu", "icon").unwrap();
+        assert_eq!((saved.extension().unwrap().to_str(), fs::read(&saved).unwrap()), (Some("ico"), artwork.bytes));
     }
 
     #[test]

@@ -175,6 +175,7 @@ impl Icons {
     }
 
     pub fn apply(&self, app_id: u32, artwork: &Artwork, image: Option<u64>) -> Result<()> {
+        let bytes = artwork.for_steam()?;
         let previous = self.in_steam(app_id);
         let name = match (self.names.get(&app_id), &previous) {
             (Some(name), _) => name.clone(),
@@ -188,9 +189,9 @@ impl Icons {
             fs::create_dir_all(&folder).map_err(storage)?;
             self.keep_original(app_id, &name)?;
         }
-        self.place(app_id, &name, artwork.bytes())?;
-        fs::write(folder.join(APPLIED), artwork.bytes()).map_err(storage)?;
-        let applied = fingerprint(artwork.bytes());
+        self.place(app_id, &name, &bytes)?;
+        fs::write(folder.join(APPLIED), &bytes).map_err(storage)?;
+        let applied = fingerprint(&bytes);
         self.write_state(app_id, &State { name, applied, image, removed: false })
     }
 
