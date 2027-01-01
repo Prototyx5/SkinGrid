@@ -43,7 +43,7 @@ pub struct Choice {
     url: String,
     /// Numéro SteamGridDB. Absent pour une image de l'ordinateur.
     id: Option<u64>,
-    /// Ce qu'en dit SteamGridDB. Absent pour une image de l'ordinateur.
+    /// Ce qu'en dit SteamGridDB, ou la personne pour une image de l'ordinateur. Absent si on ne sait pas.
     nsfw: Option<bool>,
 }
 

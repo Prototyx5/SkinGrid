@@ -71,7 +71,7 @@ export interface GridImage {
   thumb: string;
   width: number;
   height: number;
-  /** Absent pour une image de l'ordinateur. */
+  /** Pour une image de l'ordinateur, présent seulement si la personne l'a dite NSFW. */
   nsfw?: boolean;
   author: Author | null;
   /** Image de l'ordinateur dont celle-ci vient, et la partie gardée. */

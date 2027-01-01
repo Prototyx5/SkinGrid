@@ -148,6 +148,7 @@ export const fr: typeof en = {
     animated: "Une image animée ne peut pas être rognée. Steam risque de la couper ou de l'étirer.",
     result: (width, height) => `${width} × ${height}`,
     small: "Trop petite, elle risque d'être floue",
+    nsfw: "Image NSFW",
     use: "Utiliser",
     edit: "Modifier l'image",
   },
@@ -197,7 +198,7 @@ export const fr: typeof en = {
     keep: "Se souvenir de mes images",
     keepHelp: "SkinGrid garde une copie de vos images et remet à l'ouverture celles que Steam a perdues.",
     blur: "Flouter les images NSFW",
-    blurHelp: "Dans SkinGrid seulement, pas dans Steam. C'est SteamGridDB qui dit quelles images sont NSFW.",
+    blurHelp: "Dans SkinGrid seulement, pas dans Steam. Selon SteamGridDB, ou votre choix à l'import.",
     blurChecking: (count) => `Vérification sur SteamGridDB : ${count > 1 ? `${count} images` : "1 image"}…`,
     blurred: (count) => (count ? (count > 1 ? `${count} images floutées` : "1 image floutée") : "Aucune image NSFW"),
     found: (count, games) =>

@@ -326,7 +326,7 @@
   <ImportDialog
     source={placing.source}
     slots={SLOTS.filter((id) => !isMissing(id))}
-    start={placing.from && { slot: placing.from, crop: imported?.source?.crop }}
+    start={placing.from && { slot: placing.from, crop: imported?.source?.crop, nsfw: imported?.nsfw }}
     onuse={use}
     onclose={() => (placing = undefined)}
   />

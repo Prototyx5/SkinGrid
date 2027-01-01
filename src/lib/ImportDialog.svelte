@@ -29,8 +29,8 @@
     source: Source;
     /** Emplacements que ce jeu peut recevoir. */
     slots: Slot[];
-    /** Emplacement et cadre d'une image déjà placée, que la personne veut modifier. */
-    start?: { slot: Slot; crop?: Crop };
+    /** Réglages d'une image déjà placée, que la personne veut modifier. */
+    start?: { slot: Slot; crop?: Crop; nsfw?: boolean };
     onuse: (image: GridImage, slot: Slot) => void;
     onclose: () => void;
   }
@@ -45,6 +45,7 @@
   let slot = $state<Slot>(untrack(() => start?.slot ?? detected));
   let crop = $state.raw<Crop>(untrack(() => start?.crop ?? whole(source, slot)));
   let cropping = $state(untrack(() => (start ? !!start.crop : !source.animated && !fits(source, detected))));
+  let nsfw = $state(untrack(() => start?.nsfw ?? false));
   let saving = $state(false);
   let error = $state("");
 
@@ -111,7 +112,9 @@
     saving = true;
     error = "";
     try {
-      onuse(cropping ? await cropped(picture, source, slot, crop) : keepWhole(source), slot);
+      const image = cropping ? await cropped(picture, source, slot, crop) : keepWhole(source);
+      // Sans réponse de la personne, SteamGridDB peut encore reconnaître l'image.
+      onuse({ ...image, nsfw: nsfw || undefined }, slot);
       dialog.close();
     } catch (e) {
       error = errorMessage(e);
@@ -196,6 +199,8 @@
         {#if isSmall(slot, size.width)}<span class="small"><Icon name="warning" />{t.small}</span>{/if}
       </p>
     </div>
+
+    <Switch bind:checked={nsfw} label={t.nsfw} />
 
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="row">
@@ -333,7 +338,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 52px;
+    height: 46px;
     padding: 0 14px;
     border: 1px solid #3a404c;
     border-radius: 12px;
@@ -390,5 +395,15 @@
   .row {
     margin-top: auto;
     padding-top: 4px;
+  }
+  /* Fenêtre basse : les boutons du bas restent visibles sans défiler. */
+  @media (max-height: 700px) {
+    .side {
+      gap: 10px;
+      padding-block: 18px;
+    }
+    .slots button {
+      height: 44px;
+    }
   }
 </style>

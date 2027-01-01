@@ -153,6 +153,7 @@ export const en = {
     animated: "Animated images can't be cropped. Steam may cut or stretch it.",
     result: (width: number, height: number) => `${width} × ${height}`,
     small: "Too small, it may look blurry",
+    nsfw: "NSFW image",
     use: "Use",
     edit: "Edit image",
   },
@@ -202,7 +203,7 @@ export const en = {
     keep: "Remember my images",
     keepHelp: "SkinGrid keeps a copy of your images and, when it opens, puts back the ones Steam lost.",
     blur: "Blur NSFW images",
-    blurHelp: "Only in SkinGrid, not in Steam. SteamGridDB decides which images are NSFW.",
+    blurHelp: "Only in SkinGrid, not in Steam. Based on SteamGridDB, or your choice when importing.",
     blurChecking: (count: number) => `Checking ${count === 1 ? "1 image" : `${count} images`} on SteamGridDB…`,
     blurred: (count: number) => (count ? (count === 1 ? "1 image blurred" : `${count} images blurred`) : "No NSFW images"),
     found: (count: number, games: number) =>
