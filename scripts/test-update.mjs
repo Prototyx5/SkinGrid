@@ -40,6 +40,18 @@ const NAME = "SkinGrid.exe";
 /** Programme qui se ferme aussitôt : une nouvelle version qui ne s'ouvre pas. */
 const BROKEN = windows ? join(process.env.SystemRoot, "System32", "whoami.exe") : "/bin/true";
 
+/** La version publiée n'a pas de console, celles du test si. Or c'est par sa sortie que la
+    nouvelle version répond à l'ancienne : elles doivent se ressembler sur ce point. */
+function withoutConsole(app) {
+  const program = readFileSync(app);
+  // Champ « Subsystem » de l'en-tête : 2 pour une fenêtre, 3 pour une console.
+  const field = program.readUInt32LE(0x3c) + 24 + 68;
+  if (program.readUInt16LE(field) !== 3) throw new Error(`${app} is not a console program`);
+  program.writeUInt16LE(2, field);
+  writeFileSync(app, program);
+}
+if (windows) [oldApp, newApp].forEach(withoutConsole);
+
 let served;
 let announced;
 /** L'app cherche une nouvelle version dès que son interface est affichée. */
