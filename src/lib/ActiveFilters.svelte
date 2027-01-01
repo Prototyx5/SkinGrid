@@ -3,6 +3,7 @@
   import { hasStyle, stylesOf, type Author, type Filters, type Slot, type Style } from "./api";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
+  import Morph from "./Morph.svelte";
 
   interface Props {
     filters: Filters;
@@ -41,7 +42,7 @@
         <Avatar src={author.avatar} /><span>{t.author(author.name ?? "")}</span><Icon name="close" />
       </button>
       <p role="status">
-        {#if onretry}{t.authorFailed}{:else if searching}<Icon name="spinner" />{t.authorSearch}{:else}{t.authorCount(count)}{/if}
+        {#if onretry}{t.authorFailed}{:else}{#if searching}<Icon name="spinner" />{/if}<Morph text={searching ? t.authorSearch : t.authorCount(count)} />{/if}
       </p>
       {#if onretry}<button class="chip" onclick={onretry}><Icon name="refresh" />{i18n.t.retry}</button>{/if}
     {/if}

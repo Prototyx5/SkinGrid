@@ -26,6 +26,7 @@
   import Media from "./Media.svelte";
   import { readChoice, readChoices, readFlag, writeChoice, writeChoices, writeFlag } from "./preferences";
   import { SlotImages, SORTS } from "./slot-images.svelte";
+  import Swap from "./Swap.svelte";
 
   interface Props {
     game: Game;
@@ -283,10 +284,12 @@
         >
           <Media src={image.thumb} />
         </button>
-        {#if image.id === chosen[slot.id]?.id}
-          <span class="badge pending">{t.chosen}</span>
-        {:else if image.id === listed}
-          <span class="badge steam"><Icon name="check" />{t.current}</span>
+        {#if image.id === chosen[slot.id]?.id || image.id === listed}
+          {const waiting = $derived(image.id === chosen[slot.id]?.id)}
+          <!-- Une seule marque pour les deux états : elle change sous les yeux quand l'image est appliquée. -->
+          <span class={["badge", waiting ? "pending" : "steam"]}>
+            <Swap id={String(waiting)}>{#if !waiting}<Icon name="check" />{/if}{waiting ? t.chosen : t.current}</Swap>
+          </span>
         {:else if isVideo(image.thumb)}
           <span class="badge">{t.isAnimated}</span>
         {/if}
@@ -622,6 +625,7 @@
     background: rgb(10 12 16 / 0.8);
     font-size: 12px;
     font-weight: 600;
+    transition: background-color 0.38s ease-in-out;
   }
   .badge :global(svg) {
     --size: 14px;

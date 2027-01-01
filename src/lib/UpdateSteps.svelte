@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
+  import Morph from "./Morph.svelte";
   import { unsaved } from "./unsaved.svelte";
   import { updates } from "./updates.svelte";
 
@@ -66,7 +67,7 @@
     {#if onlyImages || applying}
       <div class="stack">
         <button class="pill primary" disabled={busy} aria-busy={busy} onclick={applyThenRestart}>
-          <Icon name={busy ? "spinner" : "apply"} />{busy ? t.restarting : t.applyFirst}
+          <Icon name={busy ? "spinner" : "apply"} /><Morph text={busy ? t.restarting : t.applyFirst} hold={busy} />
         </button>
         <button class="pill danger" disabled={busy} onclick={() => updates.restart()}>
           <Icon name="refresh" />{t.restartAnyway}
@@ -76,7 +77,7 @@
       <div class="buttons">
         {#if onclose}<button class="pill" disabled={busy} onclick={onclose}><Icon name="clock" />{t.later}</button>{/if}
         <button class={["pill", lost.length ? "danger" : "primary"]} disabled={busy} aria-busy={busy} onclick={() => updates.restart()}>
-          <Icon name={busy ? "spinner" : "refresh"} />{busy ? t.restarting : lost.length ? t.restartAnyway : t.restart}
+          <Icon name={busy ? "spinner" : "refresh"} /><Morph text={busy ? t.restarting : lost.length ? t.restartAnyway : t.restart} hold={busy} />
         </button>
       </div>
     {/if}

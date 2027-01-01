@@ -9,6 +9,7 @@
   import Icon from "./Icon.svelte";
   import { isVideo } from "./media";
   import Media from "./Media.svelte";
+  import Morph from "./Morph.svelte";
   import { coverSources, iconSources } from "./steam-images";
   import SteamImage from "./SteamImage.svelte";
 
@@ -338,7 +339,7 @@
           if (image) onchoose(image);
           dialog.close();
         }}
-        ><Icon name={image && image.id === chosenId ? "check" : "add"} />{image && image.id === chosenId ? t.chosen : t.choose}</button
+        ><Icon name={image && image.id === chosenId ? "check" : "add"} /><Morph text={image && image.id === chosenId ? t.chosen : t.choose} /></button
       >
     {:else}
       <button class="pill primary choose" onclick={onmore}><Icon name="refresh" />{i18n.t.retry}</button>

@@ -3,6 +3,7 @@
   import Dropdown from "./Dropdown.svelte";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
+  import Morph from "./Morph.svelte";
 
   interface Props {
     /** Emplacements du jeu qui ont une image personnalisée dans Steam. */
@@ -27,7 +28,7 @@
 
 <Dropdown class="pill" aria-busy={busy} {disabled} title={compact ? t.removal.open : undefined}>
   {#snippet trigger()}
-    <Icon name={busy ? "spinner" : "trash"} /><span class="optional">{busy ? t.removal.removing : t.removal.open}</span><Icon name="down" />
+    <Icon name={busy ? "spinner" : "trash"} /><span class="optional"><Morph text={busy ? t.removal.removing : t.removal.open} hold={busy} /></span><Icon name="down" />
   {/snippet}
   {#snippet children(close)}
     <div class="menu">

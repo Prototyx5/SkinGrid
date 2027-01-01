@@ -9,6 +9,8 @@
   import Icon from "./Icon.svelte";
   import ImagesCard from "./ImagesCard.svelte";
   import KeyCard from "./KeyCard.svelte";
+  import Morph from "./Morph.svelte";
+  import Swap from "./Swap.svelte";
   import { unsaved } from "./unsaved.svelte";
   import UpdateSteps from "./UpdateSteps.svelte";
   import { updates, WAYS } from "./updates.svelte";
@@ -176,9 +178,10 @@
             aria-busy={updates.checking}
             onclick={() => updates.search()}
           >
-            {#if updates.checking}<Icon name="spinner" />{i18n.t.update.checking}
-            {:else if updates.answered}<Icon name="check" />{i18n.t.update.latest}
-            {:else}<Icon name="refresh" />{i18n.t.update.check}{/if}
+            <Swap id={String(updates.answered)} color={updates.answered ? "var(--done)" : "var(--text)"}>
+              <Icon name={updates.checking ? "spinner" : updates.answered ? "check" : "refresh"} />
+              <Morph text={updates.checking ? i18n.t.update.checking : updates.answered ? i18n.t.update.latest : i18n.t.update.check} />
+            </Swap>
           </button>
           <p class="hidden-text" role="status">{updates.answered ? i18n.t.update.latest : ""}</p>
           {#if updates.error}<p role="alert">{i18n.t.update.failed} {updates.error}</p>{/if}
@@ -294,17 +297,6 @@
   .check.fresh:hover {
     border-color: var(--done);
     color: var(--done);
-  }
-  .fresh {
-    animation-name: answer;
-    animation-duration: 350ms;
-    animation-timing-function: ease-out;
-  }
-  @keyframes answer {
-    from {
-      scale: 0.94;
-      opacity: 0.3;
-    }
   }
   /* Fenêtre étroite : les images prennent toute la largeur, le reste passe dessous sur une ligne. */
   @media (max-width: 1180px) {

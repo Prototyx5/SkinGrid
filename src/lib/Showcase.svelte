@@ -26,6 +26,7 @@
   import Library from "./Library.svelte";
   import LinkedText from "./LinkedText.svelte";
   import Media from "./Media.svelte";
+  import Morph from "./Morph.svelte";
   import RestartSteam from "./RestartSteam.svelte";
   import RemoveMenu from "./RemoveMenu.svelte";
   import GameFilterBar from "./GameFilterBar.svelte";
@@ -37,6 +38,7 @@
   import Splitter from "./Splitter.svelte";
   import { steam } from "./steam.svelte";
   import SteamImage from "./SteamImage.svelte";
+  import Swap from "./Swap.svelte";
   import Tour from "./Tour.svelte";
   import { unsaved } from "./unsaved.svelte";
   import UpdateNotice from "./UpdateNotice.svelte";
@@ -210,11 +212,15 @@
       await applyImages(id, selection);
       steam.changed();
       applied = { ...applied, [id]: { ...applied[id], ...images } };
-      // Une autre image a pu être choisie pendant l'envoi : elle reste à appliquer.
-      const later = Object.entries(choices[id] ?? {}).filter(([slot, image]) => image && image !== images[slot as Slot]);
-      choices = { ...choices, [id]: Object.fromEntries(later) };
-      done = id === selected?.app_id && !later.length;
-      await customs.load();
+      // Avant d'oublier le choix : sans cela, la marque « Choisie » disparaît un instant au lieu de changer.
+      try {
+        await customs.load();
+      } finally {
+        // Une autre image a pu être choisie pendant l'envoi : elle reste à appliquer.
+        const later = Object.entries(choices[id] ?? {}).filter(([slot, image]) => image && image !== images[slot as Slot]);
+        choices = { ...choices, [id]: Object.fromEntries(later) };
+        done = id === selected?.app_id && !later.length;
+      }
       return done ? t.game.applied : undefined;
     });
 
@@ -400,7 +406,7 @@
     {#if error}<p role="alert">{error}</p>{/if}
     <div class="actions">
       <button class="pill" onclick={refresh} disabled={loading} aria-busy={loading}>
-        <Icon name={loading ? "spinner" : "refresh"} />{loading ? t.header.refreshing : t.header.refresh}
+        <Icon name={loading ? "spinner" : "refresh"} /><Morph text={loading ? t.header.refreshing : t.header.refresh} hold={loading} />
       </button>
       <button class="pill" data-tour="settings" onclick={() => (settings = true)}>
         <Icon name="settings" />{t.settings}
@@ -439,7 +445,7 @@
         <span role="alert">{coverage.error}</span>
         <button class="pill" onclick={checkCoverage}><Icon name="refresh" />{t.retry}</button>
       {:else if coverage.remaining}
-        <span class="to-check" role="status">{t.library.toCheck(i18n.number(coverage.remaining))}</span>
+        <span class="to-check" role="status"><Morph text={t.library.toCheck(i18n.number(coverage.remaining))} wait /></span>
       {/if}
     {/snippet}
     {#snippet empty()}
@@ -492,20 +498,23 @@
           <div class="row" data-tour="actions">
             <!-- Le même bouton passe par tous les états : le focus du clavier ne se perd pas. -->
             <button
-              class={["pill", applyState === "done" ? "done" : "primary"]}
+              class={["pill", "apply", applyState === "done" ? "done" : "primary"]}
               disabled={applyState === "empty" || (!!working && working !== "apply")}
               aria-disabled={applyState !== "ready"}
               aria-busy={applyState === "busy"}
               aria-describedby="game-status"
               onclick={() => applyState === "ready" && !working && apply()}
             >
-              {#if applyState === "busy"}
-                <Icon name="spinner" />{t.game.applying}
-              {:else if applyState === "done"}
-                <Icon name="check" />{t.game.inSteam}
-              {:else}
-                <Icon name="apply" />{t.game.apply(selection.length)}
-              {/if}
+              <Swap
+                id={String(applyState === "done")}
+                color={applyState === "done" ? "var(--done)" : applyState === "empty" ? undefined : "var(--bg)"}
+              >
+                <Icon name={applyState === "busy" ? "spinner" : applyState === "done" ? "check" : "apply"} />
+                <Morph
+                  text={applyState === "busy" ? t.game.applying : applyState === "done" ? t.game.inSteam : t.game.apply(selection.length)}
+                  hold={applyState === "busy"}
+                />
+              </Swap>
             </button>
             <button
               class="pill"
@@ -516,7 +525,7 @@
               onclick={save}
             >
               <Icon name={working === "save" ? "spinner" : "download"} /><span class="optional"
-                >{working === "save" ? t.game.downloading : t.game.download}</span
+                ><Morph text={working === "save" ? t.game.downloading : t.game.download} hold={working === "save"} /></span
               >
             </button>
             {#if customs.changed(selected.app_id)}
@@ -532,13 +541,18 @@
           </div>
           <div class="status">
             <p class="notice" id="game-status" role={notice?.failed ? "alert" : "status"}>
-            {#if notice}
-              <Icon name={notice.failed ? "warning" : "check"} /><span><LinkedText text={notice.text} /></span>
-            {:else if chosenSlots.length}
-              <Icon name="clock" /><span>{t.game.pending(chosenSlots.map((slot) => t.slots[slot]))}</span>
-            {:else}
-              <span>{t.game.chooseFirst}</span>
-            {/if}
+              <!-- Les lettres ne bougent que si la même phrase s'allonge ou raccourcit. -->
+              <Swap id={notice?.text ?? (chosenSlots.length ? "pending" : done ? t.game.applied : "")} lines>
+                {#if notice}
+                  <Icon name={notice.failed ? "warning" : "check"} /><span><LinkedText text={notice.text} /></span>
+                {:else if chosenSlots.length}
+                  <Icon name="clock" /><Morph text={t.game.pending(chosenSlots.map((slot) => t.slots[slot]))} lines />
+                {:else if done}
+                  <Icon name="check" /><span>{t.game.applied}</span>
+                {:else}
+                  <span>{t.game.chooseFirst}</span>
+                {/if}
+              </Swap>
             </p>
             <RestartSteam />
           </div>
@@ -812,6 +826,11 @@
     font-size: 12px;
     font-weight: 600;
     text-align: center;
+  }
+  .apply {
+    transition:
+      background-color 0.25s,
+      border-color 0.25s;
   }
   .done {
     border-color: var(--done);
