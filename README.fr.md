@@ -91,6 +91,10 @@ Le fichier n'est pas signé : Windows peut vous demander de confirmer. L'app a a
 
 - **Directement depuis le site SteamGridDB.** Choisissez une image sur le site et envoyez-la à SkinGrid, sans rechercher le jeu dans l'app. Cela n'existe pas encore et n'a pas de date.
 
+## Utilisation de l'IA
+
+SkinGrid est fait avec l'IA. Je décide de ce qui entre dans l'app et je l'essaie sous Windows. Si quelque chose ne marche pas, [dites-le-moi](https://github.com/Prototyx5/SkinGrid/issues).
+
 ## Développement
 
 ```

@@ -91,6 +91,10 @@ The file isn't signed, so Windows may ask you to confirm. The app also needs Mic
 
 - **Straight from the SteamGridDB website.** Pick an image on the site and send it to SkinGrid, without searching for the game again in the app. This doesn't exist yet and has no date.
 
+## AI disclosure
+
+SkinGrid is made with AI. I decide what goes into the app and I try it on Windows. If something doesn't work, [let me know](https://github.com/Prototyx5/SkinGrid/issues).
+
 ## Development
 
 ```
