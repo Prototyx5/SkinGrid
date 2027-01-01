@@ -3,6 +3,7 @@
   import { fly } from "svelte/transition";
   import type { Game } from "./api";
   import Cover from "./Cover.svelte";
+  import { dragScroll } from "./drag-scroll";
   import { i18n } from "./i18n/index.svelte";
   import Icon from "./Icon.svelte";
 
@@ -101,7 +102,7 @@
       <Icon name="expand" />{t.expand}
       {#if filtered}<small>{t.filtered}</small>{/if}
     </button>
-    <div class="thumbs" bind:this={shelf} {@attach showSelected} onwheel={wheel}>
+    <div class="thumbs" bind:this={shelf} {@attach showSelected} {@attach dragScroll} onwheel={wheel}>
       {#each games as game (game.app_id)}
         <button
           class="thumb"
